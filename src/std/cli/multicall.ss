@@ -123,18 +123,25 @@
 ;; (see begin-print-exit in :std/cli/print-exit).
 (def (call-entry-point . args)
   (begin-print-exit
-    ;; Render before unwinding the selected entry's current-program binding.
-    (let (handler (current-exception-handler))
-      (with-exception-handler
+    (let (program #f)
+      (with-catch
        (lambda (e)
-         (if (and (exit-on-error?) (getopt-error? e))
+         (if (and program (getopt-error? e))
            (begin
-             (getopt-display-help e (current-program-string) (current-error-port))
+             (getopt-display-help e program (current-error-port))
              (ignore-errors (force-output (current-output-port)))
              (ignore-errors (force-output (current-error-port)))
              (exit 2))
-           (handler e)))
-       (lambda () (apply dispatch-entry-point args))))))
+           (raise e)))
+       (lambda ()
+         ;; Capture the entry name before unwinding its current-program binding.
+         (let (unwind (current-exception-handler))
+           (with-exception-handler
+            (lambda (e)
+              (set! program (and (exit-on-error?) (getopt-error? e)
+                                 (current-program-string)))
+              (unwind e))
+            (lambda () (apply dispatch-entry-point args)))))))))
 
 (defrules define-multicall-main ()
   ((_ ctx) (with-id ((main ctx "main"))

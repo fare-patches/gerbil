@@ -247,6 +247,24 @@
                     (call-entry-point "version" "--bad"))]))
              => (cons 2 "pending stdout")))
 
+    (test-case "command cleanup runs before rendering a getopt error"
+      (let (result
+            (gxi-exit-output
+             (lambda (file)
+               ['(import :std/cli/multicall :std/cli/getopt)
+                '(register-entry-point
+                  (lambda ()
+                    (unwind-protect
+                     (getopt-parse (getopt (argument 'file)) '())
+                     (display "cleanup ran\n" (current-error-port))))
+                  name: "import" getopt: (getopt))
+                `(parameterize ((current-program '("demo"))
+                                (current-error-port (open-output-file ,file)))
+                   (call-entry-point "import"))])))
+        (check (car result) => 2)
+        (check (and (string-prefix? "cleanup ran\ndemo import: Error: Missing argument"
+                                    (cdr result)) #t) => #t)))
+
     (test-case "gxi script names its invocation in help and errors"
       (def script (path-expand "multicall-test-script.ss" (path-directory (this-source-file))))
       (def (run args code fragment)
