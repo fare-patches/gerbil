@@ -15,7 +15,8 @@
         ./process-native)
 (export (interface-out Process)
         (struct-out ProcessExit)
-        start-process!)
+        start-process!
+        call-with-process-port)
 
 (defrule (process-grace? value)
   (and (real? value) (<= 0 value 2147483)))
@@ -237,6 +238,26 @@
           (begin0 (Process self) (set! owned? #t)))
         (native-process-discard! fds)
         (unless owned? (native-process-close self))))))
+
+;; Lend a Scheme port for one pipe of a non-terminal child. The Gambit
+;; predefined port borrows the fd; the Process owns and closes the device.
+(def (call-with-process-port (child  : Process)
+                             (stream : :symbol)
+                             (proc   : :procedure))
+  => :t
+  (let (io (case stream
+             ((stdin) (child.stdin))
+             ((stdout) (child.stdout))
+             ((stderr) (child.stderr))
+             (else (raise-bad-argument call-with-process-port "stdin, stdout or stderr" stream))))
+    (unless (and io (not (child.terminal?)))
+      (raise-bad-argument call-with-process-port "redirected pipe" stream))
+    (using (file (interface-instance-object io) : FileIO)
+      (do-check-device-open call-with-process-port file.dev
+        (let (port (##open-predefined file.dev.dir [stream (child.pid)] file.dev.fd))
+          (unwind-protect
+            (proc port)
+            (unwind-protect! (close-port port) (Closer-close io))))))))
 
 (def (native-process-signal! (self   : native-process)
                              (signo  : :fixnum)

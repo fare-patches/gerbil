@@ -7,7 +7,8 @@
   run-process
   run-process/batch
   filter-with-process
-  process-error?)
+  process-error?
+  check-process-success)
 
 (import :std/error
         ./ports)

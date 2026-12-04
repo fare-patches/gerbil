@@ -19,6 +19,7 @@ Use `:std/os/process` to launch an executable, read its output, and wait for its
 | `Process` | [Process interface](#process) |
 | `ProcessExit` | [Exit information](#processexit) |
 | `start-process!` | [Construction](#start-process) |
+| `call-with-process-port` | [Redirected process port](#call-with-process-port) |
 
 ## Reference
 
@@ -102,6 +103,14 @@ The following calls use the typed `child` binding in the opening example.
 ```
 
 Exactly one field contains a fixnum. For a normal exit, `code` contains the exit status, including zero. For signal termination, `signal` contains the signal number. Both describe the payload.
+
+### call-with-process-port
+
+`(call-with-process-port process stream proc)` calls `proc` with a port for
+one redirected pipe of a native process. Use `'stdin` for writing, or
+`'stdout` or `'stderr` for reading. The procedure returns the handler’s
+result and closes the port and its pipe endpoint on exit. Give each pipe
+one owner for the duration of the call. This operation requires pipe mode.
 
 ## Process groups and cleanup
 

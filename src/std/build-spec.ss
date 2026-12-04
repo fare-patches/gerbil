@@ -280,6 +280,7 @@
 
     "misc/process"
     "misc/ports"
+    "shell"
 
     "source"
 
