@@ -123,25 +123,25 @@
 ;; (see begin-print-exit in :std/cli/print-exit).
 (def (call-entry-point . args)
   (begin-print-exit
-    (let ((program #f) (report-getopt-error? #f))
-      ;; This catcher runs after the command’s unwind-protect cleanup.
+    (let (error-program #f)
+      ;; After cleanup, format the saved path for the diagnostic.
       (with-catch
        (lambda (e)
-         (if report-getopt-error?
+         (if error-program
            (begin
-             (getopt-display-help e program (current-error-port))
+             (getopt-display-help e (current-program-string error-program) (current-error-port))
              (ignore-errors (force-output (current-output-port)))
              (ignore-errors (force-output (current-error-port)))
              (exit 2))
            (raise e)))
        (lambda ()
-         ;; Both parameters can be rebound by the command. Save their values
-         ;; where the exception is raised, before unwinding those bindings.
+         ;; Unwinding restores the parent’s current-program. Save the active
+         ;; path for getopt errors handled here. #f tells the catcher to re-raise.
          (let (unwind (current-exception-handler))
            (with-exception-handler
             (lambda (e)
-              (set! program (current-program-string))
-              (set! report-getopt-error? (and (exit-on-error?) (getopt-error? e)))
+              (set! error-program
+                (and (exit-on-error?) (getopt-error? e) (current-program)))
               (unwind e))
             (lambda () (apply dispatch-entry-point args)))))))))
 
