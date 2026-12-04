@@ -265,6 +265,37 @@
         (check (and (string-prefix? "cleanup ran\ndemo import: Error: Missing argument"
                                     (cdr result)) #t) => #t)))
 
+    (test-case "a cleanup error supersedes the command's getopt error"
+      (let (result
+            (gxi-exit-output
+             (lambda (file)
+               ['(import :std/cli/multicall :std/cli/getopt)
+                '(register-entry-point
+                  (lambda ()
+                    (unwind-protect
+                     (getopt-parse (getopt (argument 'file)) '())
+                     (error "cleanup failed")))
+                  name: "import")
+                `(parameterize ((current-error-port (open-output-file ,file)))
+                   (call-entry-point "import"))])))
+        (check (car result) => 2)
+        (check (and (string-contains (cdr result) "cleanup failed") #t) => #t)
+        (check (string-contains (cdr result) "Error: Missing argument") => #f)))
+
+    (test-case "with exit disabled the caller catches the original error after cleanup"
+      (with-saved-multicall-settings
+       (let ((original (with-catch identity
+                         (lambda () (getopt-parse (getopt (argument 'file)) []))))
+             (cleaned? #f))
+         (check (getopt-error? original) => #t)
+         (register-entry-point
+          (lambda () (unwind-protect (raise original) (set! cleaned? #t)))
+          name: "import")
+         (parameterize ((exit-on-error? #f))
+           (check (with-catch (lambda (e) (and cleaned? (eq? e original)))
+                    (lambda () (call-entry-point "import")))
+                  => #t)))))
+
     (test-case "gxi script names its invocation in help and errors"
       (def script (path-expand "multicall-test-script.ss" (path-directory (this-source-file))))
       (def (run args code fragment)
