@@ -138,8 +138,6 @@ module.exports = {
                         children: [
                             "cli/",
                             "cli/shell",
-                            "cli/print-exit",
-                            "cli/multicall",
                         ]
                       },
 
