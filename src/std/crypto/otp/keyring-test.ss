@@ -181,6 +181,15 @@
         ;; Failures leave the keyring unchanged.
         (check (OtpKeyring-list-keys kr) => [gh hk])))
 
+    (test-case "conflicting issuers cannot replace a registered key"
+      (let (kr (new-memory-otp-keyring))
+        (otp-keyring-register! kr ["otpauth://totp/Beta:demo?secret=MY"])
+        (check (otp-keyring-register!
+                kr ["otpauth://totp/Alpha:demo?secret=ME&issuer=Beta"])
+               =>! ContractViolation?)
+        (check (OtpKeyring-list-keys kr)
+               => [(new-otp-key #u8(102) issuer: "Beta" account: "demo")])))
+
     (test-case "otp-keyring-register!: otpauth URIs, triples and mixtures"
       (def (register . items)
         (let (kr (new-memory-otp-keyring))

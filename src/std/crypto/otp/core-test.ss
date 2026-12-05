@@ -315,9 +315,13 @@
         ;; issuer parameter without a label prefix
         "otpauth://totp/alice?secret=JBSWY3DPEHPK3PXP&issuer=Example"
         => (new-otp-key hello-key issuer: "Example" account: "alice")
-        ;; the issuer parameter wins over a different label prefix
+        ;; issuers must agree after decoding, including repeated parameters
         "otpauth://totp/Old:alice?secret=JBSWY3DPEHPK3PXP&issuer=New"
-        => (new-otp-key hello-key issuer: "New" account: "alice")
+        =>! ContractViolation?
+        "otpauth://totp/alice?secret=MY&issuer=Old&issuer=old"
+        =>! ContractViolation?
+        "otpauth://totp/%41:alice?secret=MY&issuer=A&issuer=%41"
+        => (new-otp-key #u8(102) issuer: "A" account: "alice")
         ;; percent-encoded reserved characters in the issuer parameter
         "otpauth://totp/Smith%20%26%20Wesson:bob?secret=JBSWY3DPEHPK3PXP&issuer=Smith%20%26%20Wesson"
         => (new-otp-key hello-key issuer: "Smith & Wesson" account: "bob")))

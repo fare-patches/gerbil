@@ -217,11 +217,12 @@ Parses `otpauth://TYPE/LABEL?PARAMETERS` into a validated key:
 - `PARAMETERS` are split at `&` and each at its first `=`; name and value
   are then percent-decoded (`+` stays `+`). A parameter without `=` has an
   empty value. Names are case-sensitive, unknown names (such as `image`) are
-  ignored, and a repeated name keeps its last value.
+  ignored, and repeated parameters other than `issuer` keep their last value.
 - `secret` is required and decoded with `base32-decode-lenient` (any case,
   separators, optional canonical padding and zero unused bits); it must not be empty.
-- `issuer`, if present, is the issuer, silently overriding a different label
-  prefix; otherwise the label prefix (if any) is. It must not contain a colon.
+- The label prefix and every `issuer` parameter must agree exactly after
+  percent-decoding. Either source alone suffices. Conflicting issuers raise
+  `ContractViolation`. An issuer must not contain a colon.
 - `algorithm` is `SHA1`, `SHA256` or `SHA512` in any case; default `SHA1`.
 - `digits` (6 to 10, default 6), `period` (positive, default 30) and
   `counter` (below 2^64^) are plain ASCII decimal integers: no sign, radix

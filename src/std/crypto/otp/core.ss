@@ -393,8 +393,8 @@
 ;; into an issuer prefix and an account (leading spaces of the account are
 ;; dropped); without a colon it is all account. PARAMETERS split at '&' and
 ;; each at its first '=', then both sides are percent-decoded; names are
-;; case-sensitive, unknown ones ignored, and a repeated one keeps its last value.
-;; secret (lenient Base32, nonempty) is required; issuer overrides the label
+;; case-sensitive, unknown ones ignored, and the last value wins except for issuer.
+;; secret (lenient Base32, nonempty) is required; all issuers must agree with any label
 ;; prefix; algorithm SHA1|SHA256|SHA512 (any case, default SHA1); digits 6..10
 ;; (default 6); period positive (default 30); counter in [0, 2^64), required for
 ;; hotp and ignored for totp. Malformed or invalid input raises ContractViolation.
@@ -417,8 +417,9 @@
            (end (or (string-index uri #\# slash) len))
            (query (or (string-index uri #\? slash end) end))
            (label (otpauth-decode uri (fx1+ slash) query "label"))
+           (colon (string-index label #\:))
            (secret #f)
-           (issuer #f)
+           (issuer (and colon (substring label 0 colon)))
            (algorithm #f)
            (digits #f)
            (period #f)
@@ -432,7 +433,11 @@
                  (value (if equals (otpauth-decode uri (fx1+ equals) amp name) "")))
             (cond
              ((string=? name "secret") (set! secret value))
-             ((string=? name "issuer") (set! issuer value))
+             ((string=? name "issuer")
+              (when (and issuer (not (string=? issuer value)))
+                (raise-contract-violation otpauth->otp-key
+                                          "Conflicting otpauth issuers"))
+              (set! issuer value))
              ((string=? name "algorithm") (set! algorithm value))
              ((string=? name "digits") (set! digits value))
              ((string=? name "period") (set! period value))
@@ -440,16 +445,13 @@
             (loop (fx1+ amp)))))
       (unless secret
         (raise-contract-violation otpauth->otp-key "Missing secret parameter"))
-      (let* ((colon (string-index label #\:))
-             (account (if colon
+      (let* ((account (if colon
                         (let skip ((i (fx1+ colon)))
                           (if (and (fx< i (string-length label))
                                    (char=? (string-ref label i) #\space))
                             (skip (fx1+ i))
                             (substring label i (string-length label))))
                         label))
-             ;; The issuer parameter silently wins over a different label prefix.
-             (issuer (or issuer (and colon (substring label 0 colon))))
              (algorithm (cond
                          ((not algorithm) 'sha1)
                          ((string-ci=? algorithm "SHA1") 'sha1)
