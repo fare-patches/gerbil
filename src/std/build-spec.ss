@@ -167,6 +167,7 @@
 
     "struct/deque"
     "struct/doubly-linked-list"
+    "hash/ordered"
     "struct/lru"
     "struct/option"
     "struct/queue"
