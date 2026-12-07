@@ -4,10 +4,11 @@
 
 (defstruct OrderedHashTable ((index : HashTable) (order : :t)) final: #t)
 
-;; Use a fresh index with the prototype's key comparison and hashing.
-(def (new-ordered-hash-table (prototype : HashTable := (make-hash-table)))
-  => OrderedHashTable
-  (make-OrderedHashTable (hash-new prototype) (new-doubly-linked-list)))
+(def* new-ordered-hash-table
+  (() => OrderedHashTable
+   (make-OrderedHashTable (make-hash-table) (new-doubly-linked-list)))
+  (((prototype : HashTable)) => OrderedHashTable
+   (make-OrderedHashTable (hash-new prototype) (new-doubly-linked-list))))
 
 (def (lookup (ht : OrderedHashTable) key default)
   (cond ((hash-get ht.index key)

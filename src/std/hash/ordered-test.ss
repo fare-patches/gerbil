@@ -35,12 +35,22 @@
           (check (DoublyLinked-first ht) => #f)
           (check (hash-length ht) => 0))))
 
+    (test-case "default indexes are independent and compare keys by equal?"
+      (def ht (new-ordered-hash-table))
+      (def other (new-ordered-hash-table))
+      (hash-put! ht (list 1) 'first)
+      (hash-put! ht (list 1) 'second)
+      (check (hash-length ht) => 1)
+      (check (hash-ref ht (list 1)) => 'second)
+      (check (hash-length other) => 0))
+
     (test-case "new tables inherit key comparison and own their indexes"
       (def prototype (make-hash-table-eq))
-      (def ht (new-ordered-hash-table prototype))
       (def a (list 1))
       (def b (list 1))
-      (hash-put! prototype a 'original)
+      (def ht (begin (hash-put! prototype a 'original)
+                     (new-ordered-hash-table prototype)))
+      (check (hash-length ht) => 0)
       (for-each
        (lambda (h)
          (hash-put! h a 1)
