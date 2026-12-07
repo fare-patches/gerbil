@@ -5,6 +5,7 @@
 ;;; See keyring.md for the documentation.
 
 (import :std/error
+        :std/hash/ordered
         :std/interface
         :std/text/glob
         ./core)
@@ -42,21 +43,17 @@
   ;; stored totp key raises ContractViolation and leaves the keyring unchanged.
   (next-hotp-counter! (key : OtpKey)) => :integer)
 
-;; In-memory keyring: keys holds the keys at indexes [0, count) in insertion
-;; order; index maps each identity (issuer . account), under equal?, to the
-;; position of its key in keys. Lookup is O(1), removal O(n).
+;; Keys are indexed by (issuer . account) and traversed in registration order.
 ;; Not thread-safe: callers sharing one keyring between threads must serialize
 ;; access themselves.
 (defstruct MemoryOtpKeyring
-  ((keys  : :vector)
-   (count : :fixnum)
-   (index : HashTable))
+  ((keys : HashTable))
   final: #t transparent: #f)
 
 ;; A fresh, empty in-memory keyring.
 (def (new-memory-otp-keyring)
   => OtpKeyring
-  (OtpKeyring (make-MemoryOtpKeyring (make-vector 8 #f) 0 (make-hash-table))))
+  (OtpKeyring (make-MemoryOtpKeyring (new-ordered-hash-table))))
 
 ;; The identity of a key in a keyring's index.
 (def (otp-key-identity (key : OtpKey))
@@ -74,75 +71,42 @@
 
 (def (memory-otp-keyring-list-keys (self : MemoryOtpKeyring))
   => :list
-  (let ((keys self.keys))
-    (let loop ((i (fx1- self.count)) (result []))
-      (if (fx>= i 0)
-        (loop (fx1- i) (cons (vector-ref keys i) result))
-        result))))
+  (reverse! (hash-values self.keys)))
 
 ;; Fold the query once for case-insensitive substring matching.
 (def (memory-otp-keyring-find-keys (self    : MemoryOtpKeyring)
                                    (pattern : :string))
   => :list
-  (let ((glob (string-downcase (string-append "*" pattern "*")))
-        (keys self.keys))
-    (let loop ((i (fx1- self.count)) (result []))
-      (if (fx>= i 0)
-        (using (key (vector-ref keys i) :- OtpKey)
-          (loop (fx1- i)
-                (if (glob-match? glob (otp-key-search-text key))
-                  (cons key result)
-                  result)))
-        result))))
+  (let (glob (string-downcase (string-append "*" pattern "*")))
+    (reverse!
+     (hash-fold (lambda (_ (key :- OtpKey) matches)
+                  (if (glob-match? glob (otp-key-search-text key))
+                    (cons key matches)
+                    matches))
+                [] self.keys))))
 
-;; Replace in place, or append, growing keys by doubling when full.
 (def (memory-otp-keyring-add-key! (self : MemoryOtpKeyring)
                                   (key  : OtpKey))
   => :void
-  (let* ((identity (otp-key-identity key))
-         (position (hash-get self.index identity)))
-    (if position
-      (vector-set! self.keys position key)
-      (let ((count self.count)
-            (keys self.keys))
-        (when (fx= count (vector-length keys))
-          (let (new-keys (make-vector (fx* 2 count) #f))
-            (subvector-move! keys 0 count new-keys 0)
-            (set! self.keys new-keys)))
-        (vector-set! self.keys count key)
-        (hash-put! self.index identity count)
-        (set! self.count (fx1+ count))))))
+  (hash-put! self.keys (otp-key-identity key) key))
 
-;; Shift the later keys down by one and renumber their index entries: O(n).
 (def (memory-otp-keyring-remove-key! (self    : MemoryOtpKeyring)
                                      (issuer  :? :string)
                                      (account : :string))
   => :boolean
-  (let* ((identity (cons issuer account))
-         (position (hash-get self.index identity)))
-    (and position
-         (let ((keys self.keys)
-               (last (fx1- self.count)))
-           (hash-remove! self.index identity)
-           (let loop ((i position))
-             (when (fx< i last)
-               (using (key (vector-ref keys (fx1+ i)) :- OtpKey)
-                 (vector-set! keys i key)
-                 (hash-put! self.index (otp-key-identity key) i)
-                 (loop (fx1+ i)))))
-           (vector-set! keys last #f)
-           (set! self.count last)
-           #t))))
+  (let (identity (cons issuer account))
+    (and (hash-key? self.keys identity)
+         (begin (hash-remove! self.keys identity) #t))))
 
 (def (memory-otp-keyring-next-hotp-counter! (self : MemoryOtpKeyring)
                                             (key  : OtpKey))
   => :integer
-  (let (position
-          (or (hash-get self.index (otp-key-identity key))
-              (raise-contract-violation OtpKeyring-next-hotp-counter! "No such OTP key"
-                                        issuer: key.issuer
-                                        account: key.account)))
-    (using (stored (vector-ref self.keys position) :- OtpKey)
+  (let (identity (otp-key-identity key))
+    (using (stored
+            (or (hash-get self.keys identity)
+                (raise-contract-violation OtpKeyring-next-hotp-counter! "No such OTP key"
+                                          issuer: key.issuer account: key.account))
+            :- OtpKey)
       (unless (eq? stored.type 'hotp)
         (raise-contract-violation OtpKeyring-next-hotp-counter! "Not an hotp key"
                                   issuer: stored.issuer
@@ -150,15 +114,15 @@
                                   type: stored.type))
       (let (counter stored.counter)
         ;; new-otp-key rejects a counter of 2^64, leaving the keyring unchanged.
-        (vector-set! self.keys position
-                     (new-otp-key stored.secret
-                                  issuer: stored.issuer
-                                  account: stored.account
-                                  type: 'hotp
-                                  algorithm: stored.algorithm
-                                  digits: stored.digits
-                                  period: stored.period
-                                  counter: (+ counter 1)))
+        (hash-put! self.keys identity
+                   (new-otp-key stored.secret
+                                issuer: stored.issuer
+                                account: stored.account
+                                type: 'hotp
+                                algorithm: stored.algorithm
+                                digits: stored.digits
+                                period: stored.period
+                                counter: (+ counter 1)))
         counter))))
 
 (implement OtpKeyring MemoryOtpKeyring

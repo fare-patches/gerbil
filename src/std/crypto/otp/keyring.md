@@ -86,10 +86,11 @@ The pattern is compiled once per call, then matched against every key.
 (new-memory-otp-keyring) => OtpKeyring
 ```
 
-Returns a fresh, empty in-memory keyring. Keys live in a vector, in insertion
-order, with a hash table from identity to position: lookup, replacement and
-appending are O(1) (amortized), `list-keys` and `find-keys` O(n), and removal
-O(n) since later keys shift down. A memory keyring is _not_ thread-safe:
+Returns a fresh, empty in-memory keyring. An ordered hash table maps
+each `(issuer . account)` pair to its key. Lookup, addition, replacement,
+and removal take expected O(1) time. Listing and searching visit keys in
+registration order and take O(n) time for fixed-size keys and patterns.
+A memory keyring is _not_ thread-safe:
 threads sharing one must serialize access themselves.
 
 ## current-otp-keyring
