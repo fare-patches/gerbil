@@ -10,11 +10,39 @@
 (def prime-test
   (test-suite "test suite for std/misc/prime"
     (test-case "simple primes"
+      (check (compute-prime-wheel '(2)) => #(1 2))
+      (check (compute-prime-wheel '(2 3 5)) =>
+             #(1 6 5 4 3 2 1 4 3 2 1 2 1 4 3 2 1 2 1 4 3 2 1 6 5 4 3 2 1 2))
       (check (map prime? (iota 20)) => [#f #f #t #t #f #t #f #t #f #f
                                            #f #t #f #t #f #f #f #t #f #t])
       (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13))
+      (check (map next-prime-above '(1 2 3 5 12 13)) => '(2 3 5 7 13 17))
+      ;; Exercise a one-slot miss, then a miss that reserves three slots at once.
+      (check (nth-prime 7) => 17)
+      (check (nth-prime 10) => 29)
+      (check (next-prime-above 17) => 19)
+      (erathostenes-sieve 24)
+      (check (sieve-end) => 25)
+      (check (sieve-prime? 24) => #f)
+      (check-exception (sieve-prime? 25) true)
+      (check (prime? 25) => #f)
       (check (erathostenes-sieve 32) => (void))
       (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13 17 19 23 29 31))
+      (check (sieve-prime? 25) => #f)
+      ;; Run before growing the cache: 121 survives the 2*3*5*7 wheel.
+      (erathostenes-sieve 120)
+      (check (largest-sieve-prime) => 113)
+      (check (prime? 121) => #f)
+      (check (next-prime-above 113) => 127)
+      (check (nth-prime 31) => 127)
+      (erathostenes-sieve 127)
+      (check (sieve-end) => 129)
+      (check (sieve-prime? 127) => #t)
+      (check (sieve-prime? 128) => #f)
+      (check-exception (sieve-prime? 129) true)
+      (check (sieve-prime? 121) => #f)
+      (check (next-prime-above 113) => 127)
+      (check (nth-prime 32) => 131)
       (check (nth-prime 1000) => 7919)
       (check (ExtensibleVector->vector primes) =>
              #(0 2 3 5 7 11 13 17 19 23 29
@@ -127,9 +155,29 @@
                  (repeat 7 6)... (repeat 11 2)... (repeat 13 3)...
                  17 19 23 29 31 41 47 59 71])
       (check (factor 625) => '(5 5 5 5)))
-    (test-case "miller / miller-rabin primality testing"
+    (test-case "Miller-Rabin arguments"
+      (check (map prime?/miller-rabin '(2 3 4 5 6)) => '(#t #t #f #t #f))
+      (check (prime?/miller-rabin 5 0) => #t)
+      (check-exception (prime?/miller-rabin 9 -1) true))
+    (test-case "deterministic Miller cutoffs"
+      (def cutoff12 318665857834031151167461)
+      (def cutoff13 3317044064679887385961981)
+      (check (every procedure? (map cdr (vector->list prime-lookup))) => #t)
+      (check (prime?/miller cutoff12 '(2 3 5 7 11 13 17 19 23 29 31 37)) => #t)
+      (check (prime?/miller cutoff12 '(41)) => #f)
+      (check (prime? cutoff12 #t) => #f)
+      (check (prime?/miller cutoff13 '(43)) => #f)
+      (check (prime? cutoff13 #t) => #f)
+      (check (prime? (- cutoff13) #t) => #f)
+      (check (prime? (1+ cutoff13) #t) => #f)
+      (let (state (random-source-state-ref default-random-source))
+        (check (prime? (1- (expt 2 89)) #t) => #t)
+        (check (random-source-state-ref default-random-source) => state)))
+     (test-case "miller / miller-rabin primality testing"
+      (check (prime?/miller 9 '(18 2)) => #f)
       (for (i (in-range 2 1000))
         (check [i (prime?/miller i '(9345883071009581737))] => [i (prime?/sieve i)]))
+      (check (prime?/miller 98207 '(9345883071009581737)) => #t) ;; prime factor of the base
       (check (prime?/miller 3317044064679887385961981 '(2 3 5 7 11 13 17 19 23 29 31 37 41)) => #t)
       (defrule (checks n ...)
         (begin (check (prime? n) => #f) ...))

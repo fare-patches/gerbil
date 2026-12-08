@@ -2,11 +2,11 @@
 
 This module offers various functions to manipulate numbers
 that are not otherwise offered by R7RS, Gambit,
-`:std/srfi/141`, `:srfi/144`, or `:srfi/151`.
+or SRFI 141, 144, 151 (the SRFIs are not presently included in Gerbil, though).
 
 ::: tip To use the bindings from this module:
 ```scheme
-(import :std/misc/number)
+(import :std/number/misc)
 ```
 :::
 

@@ -118,7 +118,7 @@
   (vector-copy e.vector 0 e.fill-pointer))
 
 (def (ExtensibleVector->list (e : ExtensibleVector)) => :list
-  (vector->list e.vector))
+  (vector->list e.vector 0 e.fill-pointer))
 
 ;;; memoize the start of a recursively defined sequence
 (def (memoize-recursive-sequence (fun : :procedure)
