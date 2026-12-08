@@ -304,7 +304,7 @@ namespace: #f
       (macro-readenv-script-line-set! re script-line)
       (##script-marker))
     (##read-sharp-bang re next start-pos)))
-(set! ##readtable-setup-for-language! void)
+(##readtable-setup-for-language-set! void)
 
 (def __*readtable*
   (__make-readtable))
