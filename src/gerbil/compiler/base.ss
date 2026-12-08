@@ -304,12 +304,25 @@ namespace: gxc
     (mutex-unlock! __jobs-mx)
     result))
 
-(def (execute-pending-compile-jobs!)
-  (let loop ()
-    (let (pending (pending-compile-jobs))
-      (unless (null? pending)
-        (for-each thread-start! pending)
-        (for-each join! pending)))))
+(def (execute-pending-compile-jobs! (cores #f))
+  (when (and cores (not (and (fixnum? cores) (> cores 0))))
+    (error "invalid native compilation concurrency" cores))
+  (let (saved-cores __available-cores)
+    (when cores (set! __available-cores cores))
+    (unwind-protect
+      (let drain ()
+        (let ((pending (pending-compile-jobs)) (failure #f))
+          (unless (null? pending)
+            (for-each thread-start! pending)
+            (for-each
+              (lambda (job)
+                (with-catch
+                  (lambda (exn) (unless failure (set! failure (list exn))))
+                  (cut join! job)))
+              pending)
+            (if failure (raise (car failure)) (drain)))))
+      (set! __available-cores saved-cores))))
+
 
 (def (make-compile-job thunk name)
   (make-thread
@@ -322,12 +335,16 @@ namespace: gxc
            (mutex-unlock! __jobs-mx)
            (with-verbose-mutex
             (displayln "... execute compile job " name))
-           (unwind-protect
-             (thunk)
-             (mutex-lock! __jobs-mx)
-             (set! __available-cores (fx1+ __available-cores))
-             (condition-variable-signal! __jobs-cv)
-             (mutex-unlock! __jobs-mx)))
+           ;; An uncaught thread exception need not unwind dynamic-wind frames.
+           ;; Catch locally so the slot is returned before the thread fails.
+           (with-catch raise
+             (lambda ()
+               (unwind-protect
+                 (thunk)
+                 (mutex-lock! __jobs-mx)
+                 (set! __available-cores (fx1+ __available-cores))
+                 (condition-variable-signal! __jobs-cv)
+                 (mutex-unlock! __jobs-mx)))))
          (begin
            (mutex-unlock! __jobs-mx __jobs-cv)
            (loop)))))
