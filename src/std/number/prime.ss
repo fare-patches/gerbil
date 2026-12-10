@@ -20,7 +20,7 @@
            ExtensibleVector-ref ExtensibleVector-ref-set!
            ExtensibleVector-push! extend-ExtensibleVector!
            ExtensibleVector-fill-pointer ExtensibleVector-fill-pointer-set!
-           list->ExtensibleVector ExtensibleVector->list
+           list->ExtensibleVector
            make-ExtensibleBitVector ExtensibleBitVector-ref
            ExtensibleBitVector-fill-pointer ExtensibleBitVector-fill-pointer-set!
            ExtensibleBitVector-set? ExtensibleBitVector-set!)
@@ -38,20 +38,16 @@
 ;; that at index I contains the smallest positive increment J such that I+J is a unit modulo M.
 ;; This makes it easier to skip over obvious composite numbers when looking for primes.
 (def (compute-prime-wheel (prime-list : :list)) => :vector
-  (def product (reduce * 1 prime-list))
+  (def product (and (every positive-integer? prime-list) (reduce * 1 prime-list)))
   (unless (and (fixnum? product)
                (<= 2 product)
-               (let (p (ExtensibleVector->list primes)) (every (cut member <> p) prime-list)))
+               (every prime? prime-list))
     (raise-bad-argument compute-prime-wheel "invalid list of primes" prime-list))
   (def rp (list->vector (for/collect (n (in-range product)) (= 1 (gcd n product)))))
   (list->vector (for/collect (n (in-range product))
                   (let/cc return
                     (for (i (in-range 1 (1+ product)))
                       (when (vector-ref rp (modulo (+ n i) product)) (return i)))))))
-
-;; A wheel for skipping over numbers that are divisible by small primes. See `compute-prime-wheel`.
-;; Note that the these numbers MUST already be in `primes`, or else the sieve will fail.
-(def wheel (compute-prime-wheel '(2 3 5 7)))
 
 ;; Compute the position of a `number` in the `wheel`. See `compute-prime-wheel`.
 (def (wheel-position (wheel : :vector) (number : :integer)) => :fixnum
@@ -301,3 +297,7 @@
       (if (and deterministic? (= i last))
         (prime?/grh n)
         ((cdr (vector-ref prime-lookup i)) n))))))
+
+;; Wheel construction calls prime?. The default wheel's factors must already
+;; be in the initial cache because the sieve skips multiples of these primes.
+(def wheel (compute-prime-wheel '(2 3 5 7)))

@@ -2,49 +2,27 @@
 
 (import
   :std/iter
-  :std/vector/extensible
+  (only-in :std/misc/process run-process/batch)
   :std/number/misc
   :std/number/prime
+  :std/source
   :std/test)
 
 (def prime-test
-  (test-suite "test suite for std/misc/prime"
+  (test-suite "test suite for std/number/prime"
+    (test-case "cold prime cache and sieve boundaries"
+      (run-process/batch [(path-expand "~~bin/gxi")
+                          (path-expand "prime-test-cold.ss" (this-source-directory))]))
     (test-case "simple primes"
       (check (compute-prime-wheel '(2)) => #(1 2))
       (check (compute-prime-wheel '(2 3 5)) =>
              #(1 6 5 4 3 2 1 4 3 2 1 2 1 4 3 2 1 2 1 4 3 2 1 6 5 4 3 2 1 2))
       (check (map prime? (iota 20)) => [#f #f #t #t #f #t #f #t #f #f
                                            #f #t #f #t #f #f #f #t #f #t])
-      (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13))
-      (check (map next-prime-above '(1 2 3 5 12 13)) => '(2 3 5 7 13 17))
-      ;; Exercise a one-slot miss, then a miss that reserves three slots at once.
-      (check (nth-prime 7) => 17)
-      (check (nth-prime 10) => 29)
-      (check (next-prime-above 17) => 19)
-      (erathostenes-sieve 24)
-      (check (sieve-end) => 25)
-      (check (sieve-prime? 24) => #f)
-      (check-exception (sieve-prime? 25) true)
-      (check (prime? 25) => #f)
-      (check (erathostenes-sieve 32) => (void))
-      (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13 17 19 23 29 31))
-      (check (sieve-prime? 25) => #f)
-      ;; Run before growing the cache: 121 survives the 2*3*5*7 wheel.
-      (erathostenes-sieve 120)
-      (check (largest-sieve-prime) => 113)
-      (check (prime? 121) => #f)
-      (check (next-prime-above 113) => 127)
-      (check (nth-prime 31) => 127)
-      (erathostenes-sieve 127)
-      (check (sieve-end) => 129)
-      (check (sieve-prime? 127) => #t)
-      (check (sieve-prime? 128) => #f)
-      (check-exception (sieve-prime? 129) true)
-      (check (sieve-prime? 121) => #f)
-      (check (next-prime-above 113) => 127)
-      (check (nth-prime 32) => 131)
+      (check-exception (compute-prime-wheel '(2 9)) true)
+      (check-exception (compute-prime-wheel '(-2 -3)) true)
       (check (nth-prime 1000) => 7919)
-      (check (ExtensibleVector->vector primes) =>
+      (check (list->vector (map nth-prime (iota 1001))) =>
              #(0 2 3 5 7 11 13 17 19 23 29
                  31 37 41 43 47 53 59 61 67 71
                  73 79 83 89 97 101 103 107 109 113
