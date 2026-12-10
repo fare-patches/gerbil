@@ -13,6 +13,29 @@
     (test-case "cold prime cache and sieve boundaries"
       (run-process/batch [(path-expand "~~bin/gxi")
                           (path-expand "prime-test-cold.ss" (this-source-directory))]))
+    (test-case "wheel wraparound and explicit position"
+      (def w (compute-prime-wheel '(2 3)))
+      (check (wheel-position w 11) => 5)
+      (check (values->list (wheel-next w 11)) => '(13 1))
+      (check (values->list (wheel-next w 11 5)) => '(13 1))
+      (check-exception (compute-prime-wheel []) true)
+      (check-exception (compute-prime-wheel '(1 3)) true))
+    (test-case "sequence boundaries"
+      (check (nth-prime 0) => 0)
+      (check (map pi-function '(0 1 2 3 4 10 11 12)) => '(0 0 1 2 2 4 5 5))
+      (check-exception (nth-prime -1) true)
+      (check-exception (pi-function -1) true)
+      (check (factor 1) => [])
+      (check (map prime? '(-7 -6 -1 0 1)) => '(#t #f #f #f #f)))
+    (test-case "Miller witnesses and GRH lower bound"
+      ;; 2047 is a strong pseudoprime to base 2, but not to base 3.
+      (check (witness-of-compositeness? 2 2047 2046 1 1023) => #f)
+      (check (witness-of-compositeness? 3 2047 2046 1 1023) => #t)
+      (check-exception (witness-of-compositeness? 3 2047 2046 0 2046) true)
+      (check-exception (prime?/miller 1 '(2)) true)
+      (check-exception (prime?/grh 2999) true)
+      (check (prime?/grh 3000) => #f)
+      (check (prime?/grh 3001) => #t))
     (test-case "simple primes"
       (check (compute-prime-wheel '(2)) => #(1 2))
       (check (compute-prime-wheel '(2 3 5)) =>

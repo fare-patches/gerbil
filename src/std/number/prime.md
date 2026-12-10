@@ -54,7 +54,7 @@ either way, it allows the “usual” prime numbers to be numbered from 1 as usu
 (compute-prime-wheel list-of-primes) => array-of-integers
 ```
 
-Given a list of primes, return a vector the size of which is
+Given a nonempty list of primes whose product fits in a fixnum, return a vector the size of which is
 the product `M` of those primes, that at index `I` contains
 the smallest positive increment `J` such that `I+J` is a unit modulo `M`.
 This makes it easier to skip over obvious composite numbers when looking for primes,
@@ -98,9 +98,10 @@ Compute the position of a `number` in the `wheel`. See `compute-prime-wheel`.
 
 ## wheel-next
 ```scheme
-(wheel-next wheel number position) => (values number position)
+(wheel-next wheel number [position]) => (values number position)
 ```
-Given a `number` at given `position` in the `wheel`, return the next `number`
+The optional `position` defaults to `(wheel-position wheel number)`.
+Given a `number` at that `position` in the `wheel`, return the next `number`
 that is not divisible by a factor of the wheel size, and its position in the wheel.
 
 ::: tip Examples:
@@ -116,7 +117,8 @@ that is not divisible by a factor of the wheel size, and its position in the whe
 (nth-prime n) => prime-number
 ```
 
-Given an integer `n`, return the `n`th prime number, starting with prime number `2` at index `1`.
+For a positive fixnum `n`, return the `n`th prime, starting with 2 at index 1.
+Index 0 returns the sentinel 0.
 
 ::: tip Examples:
 ```scheme
@@ -131,9 +133,16 @@ prime-sieve => ebits
 ```
 
 An extensible bitmap telling which numbers are prime below some fill-pointer.
-To save half the space, we only storing a bitmask for odd numbers.
+To save half the space, we only store a bitmask for odd numbers.
 We could further save space, by using a variant of the 2,3,5,7-wheel,
 from 50% to under 23% (48/210), but that would mean a much larger access factor constant.
+
+## double
+```scheme
+(double n) => integer
+```
+
+Return twice the exact integer `n`.
 
 ## sieve-end
 ```
@@ -148,7 +157,7 @@ Returns the first odd number whose bit has yet to be sieved.
 (sieve-prime? n) => bool
 ```
 
-Given a integer `n` between 0 (included) and `(sieve-end)` (excluded),
+Given an integer `n` between 0 (included) and `(sieve-end)` (excluded),
 return true if `n` is prime.
 
 ## prime?/sieve
@@ -157,7 +166,7 @@ return true if `n` is prime.
 ```
 
 Given a small integer `n`, is it a prime number?
-Answer using Erathostenes' sieve, extending the sieve as needed
+Answer using Eratosthenes' sieve, extending the sieve as needed
 to be larger than `(integer-sqrt n)`.
 
 ::: tip Examples:
@@ -174,7 +183,7 @@ to be larger than `(integer-sqrt n)`.
 (erathostenes-sieve n)
 ```
 
-Run the sieve of Erathostenes up to `n`,
+Run the sieve of Eratosthenes up to `n`,
 which can help easily factor numbers up to `n` squared.
 Doesn’t return a value, but will update various internal data structures.
 After running this function, `(sieve-end)` is guaranteed to be strictly larger than `n`.
@@ -210,7 +219,7 @@ Return the next prime number `p` such that `p > n`
 (largest-sieve-prime) => prime
 ```
 
-Return the largest prime number found so far using the sieve of Erathostenes.
+Return the largest prime number found so far using the sieve of Eratosthenes.
 
 ::: tip Examples:
 ```scheme
@@ -231,9 +240,9 @@ Here `next-prime-above` tests candidates beyond the cached primes without extend
 pi-cache => ExtensibleVector
 ```
 
-`(pi-function n)` is the number of positive prime integers no greater than `n`.
+For a nonnegative fixnum `n`, `(pi-function n)` counts the primes no greater than `n`.
 `pi-cache` is an extensible vector that caches the results of `pi-function`.
-Note that this is a naive implementation using the sieve of Erathostenes.
+Note that this is a naive implementation using the sieve of Eratosthenes.
 
 ::: tip Examples:
 ```scheme
@@ -282,8 +291,9 @@ return true if `a` is a witness of `n` being composite according to the Miller t
 (prime?/miller n as)
 ```
 
-Is integer `n` a prime number?
-Use Miller method to check, with a list of candidate witnesses `as`.
+For an integer `n >= 2`, test whether `n` passes the strong probable-prime
+test for every base in the list `as`. An insufficient set of bases can
+miss a composite number.
 
 ## prime?/miller-rabin
 ```scheme
@@ -296,6 +306,24 @@ passes all `t` rounds with probability at most `4^(-t)`. The default 16 extra
 rounds multiply the error bound by `2^(-32)`. Requires `n >= 2` and
 nonnegative `extra-checks`.
 
+## prime?/grh
+```scheme
+(prime?/grh n) => bool
+```
+
+For an integer `n >= 3000`, run the Miller test with all prime bases
+up to `min(n - 2, floor(k² / 2))`, where `k` is the bit length of `n`.
+The guarantee that these bases detect every composite assumes the
+generalized Riemann hypothesis (GRH).
+
+## prime-lookup
+```scheme
+prime-lookup => vector
+```
+
+The dispatch table used by `prime?`. Each pair contains an exclusive
+upper bound and a test procedure. The last bound is `+inf.0`.
+
 ## prime?
 ```scheme
 (prime? n (deterministic? #f))
@@ -304,7 +332,7 @@ nonnegative `extra-checks`.
 Tests the primality of the absolute value of `n`. Below
 `3317044064679887385961981`, the result is deterministic in either mode.
 At or above that cutoff, odd inputs use randomized Miller–Rabin by default.
-Pass `#t` to try prime bases through the deterministic Miller bound. This can
+Pass `#t` to use `prime?/grh` for these inputs. This can
 require many more modular exponentiations for a large prime.
 
 ::: tip Examples:

@@ -1,33 +1,24 @@
 # Miscellaneous Number Functions
 
-This module offers various functions to manipulate numbers
-that are not otherwise offered by R7RS, Gambit.
-Note that SRFI 141 (integer division) and 151 (bitwise operations)
-are now builtin to Gambit and Gerbil;
-however, what Gambit and Gerbil provide for floating-point operations
-is not fully compatible with SRFI 144.
+`:std/number/misc` provides extrema that preserve exactness, counters,
+integer range checks and conversions, binary search, and modular arithmetic.
 
-::: tip To use the bindings from this module:
 ```scheme
 (import :std/number/misc)
 ```
-:::
+
+Gerbil already provides the integer division procedures of [SRFI 141](https://srfi.schemers.org/srfi-141/)
+and the bitwise operations of [SRFI 151](https://srfi.schemers.org/srfi-151/)
+through Gambit. Its floating-point operations cover only part of
+[SRFI 144](https://srfi.schemers.org/srfi-144/).
 
 ## Extended Real Number Line
 
-The (affine) extended real number line, where real numbers are enriched
-with positive and negative infinity, compactifying their order.
-Positive infinity is represented by IEEE number `+inf.0` while
-negative infinity is represented by IEEE number `-inf.0`,
-so that common operations like `<` `<=` `+` `*`, etc., already work.
-However, a few operations are provided in a library so that `max` and `min` functions
-work better with infinities. Notably:
-
-  * `(xmin)` will return `+inf.0` where `(min)` throws an error,
-    and similarly `(xmax)` will return `-inf.0` where `(max)` throws an error.
-  * `(xmax -inf.0 (+ 1 (expt 2 54)))` will return the exact integer `18014398509481985`,
-    where `(max -inf.0 (+ 1 (expt 2 54)))` returns the rounded `1.8014398509481984e16`.
-    More generally, `xmin` and `xmax` preserve the type of the argument they return.
+The extended real line includes `-inf.0` and `+inf.0`. The procedures
+`xmin` and `xmax` return the selected argument with its exactness intact.
+For example, `(xmax -inf.0 (+ 1 (expt 2 54)))` returns the exact integer
+`18014398509481985`, whereas `max` rounds it to `1.8014398509481984e16`.
+Both procedures accept zero arguments.
 
 ### real->sign
 ```scheme
@@ -56,76 +47,63 @@ Given an extended real number `x`, return an integer, `-1` if the number is nega
 
 ### xmin
 ```scheme
-(xmin <x1> ... <xn>) -> real
+(xmin x ...) -> real
 ```
 
-`xmin` returns the lower bound of the set of its extended real arguments.
-In particular, it returns `+inf.0` (the positive infinity) if provided zero arguments,
-and is the identity function when given a single argument.
+Return the minimum of the arguments, or `+inf.0` if there are none.
 
 ### xmin/list
 ```scheme
-(xmin/list <l>) -> real
+(xmin/list xs) -> real
 ```
 
-`xmin/list` returns the lower bound of the list of extended real arguments
-passed as its arguments. In particular, it returns `+inf.0` (the positive
-infinity) if provided an empty list.
+Return the minimum of the elements of the list `xs`, or `+inf.0` for an empty list.
 
 ### xmin!
 ```scheme
-(xmin! <var> <x> ...) -> void
+(xmin! place x ...) -> void
 ```
 
-`xmin!` side-effects a variable to change it to the `xmin`
-of the previous value and the provided arguments.
+Update `place` to the minimum of its current value and the supplied arguments.
 
 ### xmin/map
 ```scheme
-(xmin/map <f> <l> [<base>]) -> real
+(xmin/map f xs [base]) -> real
 ```
 
-Given a list `<l>` or any thing you can iterate on, and a function `<f>`,
-`xmin/map` returns the lower bound of the images by `<f>` of the items in `<l>`,
-and of a `<base>` real, by default `+inf.0` (the positive infinity).
-The function is short-circuiting and will not evaluate further values and their side-effects
-after the bottom value `-inf.0` is reached.
+Return the minimum of `base` (default `+inf.0`) and the results of
+applying `f` to each element of the list `xs`. Stop as soon as `f`
+returns `-inf.0`, skipping any remaining calls and their side effects.
 
 ### xmax
 ```scheme
-(xmax <x1> ... <xn>) -> real
+(xmax x ...) -> real
 ```
 
-`xmax` returns the upper bound of the set of its extended real arguments.
-In particular, it returns `-inf.0` (the negative infinity) if provided zero arguments,
-and is the identity function when given a single argument.
+Return the maximum of the arguments, or `-inf.0` if there are none.
 
 ### xmax/list
 ```scheme
-(xmax/list <l>) -> real
+(xmax/list xs) -> real
 ```
 
-`xmax/list` returns the lower bound of the list of extended real arguments passed as its arguments.
-In particular, it returns `-inf.0` (the negative infinity) if provided an empty list.
+Return the maximum of the elements of the list `xs`, or `-inf.0` for an empty list.
 
 ### xmax!
 ```scheme
-(xmax! <var> <x> ...) -> void
+(xmax! place x ...) -> void
 ```
 
-`xmax!` side-effects a variable to change it to the `xmax`
-of the previous value and the provided arguments.
+Update `place` to the maximum of its current value and the supplied arguments.
 
 ### xmax/map
 ```scheme
-(xmax/map <f> <l> [<base>]) -> real
+(xmax/map f xs [base]) -> real
 ```
 
-Given a list `<l>` or any thing you can iterate on, and a function `<f>`,
-`xmax/map` returns the upper bound of the images by `<f>` of the items in `<l>`,
-and of a `<base>` xreal, by default `-inf.0` (the negative infinity).
-The function is short-circuiting and will not evaluate further values and their side-effects
-after the top value `+inf.0` is reached.
+Return the maximum of `base` (default `-inf.0`) and the results of
+applying `f` to each element of the list `xs`. Stop as soon as `f`
+returns `+inf.0`, skipping any remaining calls and their side effects.
 
 ## Counters
 
@@ -145,12 +123,10 @@ after the top value `+inf.0` is reached.
 (post-decrement! place decrement ...) -> number
 ```
 
-These macro will modify a variable or other place containing a number
-to increment (respectively, decrement) its value, adding to it (respectively, subtracting from it)
-one (if no further argument is specified) or the provided arguments (if specified).
-*increment!* and *decrement!* return `#!void`,
-*pre-increment!* and *pre-decrement!* return the value after addition (respectively, subtraction), and
-*post-increment!* and *post-decrement!* return the value before addition (respectively, subtraction).
+These macros add or subtract the given amounts, defaulting to 1.
+`increment!` and `decrement!` return `#!void`. The `pre-` forms return
+the new value and the `post-` forms return the old value.
+Use a place without side effects, as the expansion can evaluate it more than once.
 
 ### make-counter
 ```scheme
@@ -158,38 +134,51 @@ one (if no further argument is specified) or the provided arguments (if specifie
 (make-counter n) -> counter
 ```
 
-This function creates a new counter, a function that takes zero or more arguments,
-adds the sum of these arguments to the counter (or `1`, not `0`, if no argument was provided),
-and returns the original value of the counter before the addition (post-increment).
-You can thus reserve how many entries you are counting before the next call.
-Note that this function provides no guarantee of atomicity in case of multithreaded use.
+Return a procedure with a private counter starting at `n` (default 0).
+Each call returns the old value and advances the counter by the sum of
+its arguments, or by 1 when called without arguments. Updates are not atomic.
 
-## Euclidian Division
+```scheme
+> (def next (make-counter 10))
+> (next 3)
+10
+> (next)
+13
+```
+
+## Rounding and alignment
 
 ### integer-part
 ```scheme
 (integer-part x) -> integer
 ```
 
-Given a real number `x`, `integer-part` will return the integer part as an exact integer,
-i.e. the number with largest absolute value whose absolute value is no greater than that of `x`.
+Truncate the finite real number `x` toward zero and return an exact integer.
 
-## fractional-part
+### fractional-part
 ```scheme
-(fractional-part x) -> integer
+(fractional-part x) -> real
 ```
 
-## floor-align, ceiling-align
+Return `(- x (integer-part x))`. The fractional part of a negative
+noninteger is negative.
+
+```scheme
+> (integer-part -7/3)
+-2
+> (fractional-part -7/3)
+-1/3
+```
+
+### floor-align, ceiling-align
 ```scheme
 (floor-align n alignment) -> integer
 (ceiling-align n alignment) -> integer
 ```
 
-Given an integer `n`, and a non-zero integer `alignment`,
-if alignment is positive, `floor-align` returns
-the largest multiple of `alignment` non-greater than `n`, and
-`ceiling-align` returns the smallest multiple of `alignment` non-lesser than `n`;
-if alignment is negative, the roles of `floor-align` and `ceiling-align` are swapped.
+For a positive integer `alignment`, round the integer `n` down or up,
+respectively, to a multiple of `alignment`. A negative alignment reverses
+the directions. The alignment must be nonzero.
 
 ::: tip Examples:
 ```scheme
@@ -208,14 +197,14 @@ if alignment is negative, the roles of `floor-align` and `ceiling-align` are swa
 ```
 :::
 
-## Natural Numbers
+## Integer predicates and representations
 
 ### uint?
 ```scheme
 (uint? x) -> Bool
 ```
 
-Given any object `x`, return true if it is an non-negative exact integer.
+Given any object `x`, return true if it is a non-negative exact integer.
 
 ### sint?
 ```scheme
@@ -229,83 +218,94 @@ Given any object `x`, return true if it is an exact integer.
 (positive-integer? x) -> Bool
 ```
 
-Given any object `x`, return true if it is an positive exact integer.
+Given any object `x`, return true if it is a positive exact integer.
+
+### not-zero?
+```scheme
+(not-zero? x) -> Bool
+```
+
+Return `(not (zero? x))` for a number `x`.
+
+### Fixed-width integer predicates
+```scheme
+(uint1? x)  -> Bool
+(uint8? x)  -> Bool
+(uint16? x) -> Bool
+(uint32? x) -> Bool
+(uint64? x) -> Bool
+(sint8? x)  -> Bool
+(sint16? x) -> Bool
+(sint32? x) -> Bool
+(sint64? x) -> Bool
+```
+
+Test whether `x` is an exact integer that fits in the indicated number
+of bits. For width `w`, the unsigned range is `0 <= x < 2^w` and the
+signed range is `-2^(w-1) <= x < 2^(w-1)`. In particular, `uint1?`
+accepts only the exact integers 0 and 1.
+
+```scheme
+> (map uint8? '(-1 0 255 256 1.0))
+(#f #t #t #f #f)
+> (map sint8? '(-129 -128 127 128))
+(#f #t #t #f)
+```
 
 ### n-bits->n-u8
 ```scheme
 (n-bits->n-u8 n) -> integer
 ```
-Given a number of bits, return the number of bytes necessary to store those bits.
 
-### uint-length-in-u8
+Round a nonnegative bit count up to a whole number of bytes.
+
+### uint-length-in-u8, sint-length-in-u8
 ```scheme
 (uint-length-in-u8 n) -> integer
-```
-Given a non-negative exact integer `n`, return the number of 8-bit bytes necessary
-to encode all the bits of `n`.
-
-### sint-length-in-u8
-```scheme
 (sint-length-in-u8 n) -> integer
 ```
-Given an exact integer `n` (that may be positive, negative or zero),
-return the number of 8-bit bytes necessary to encode all the bits of `n`
-including the sign bit.
 
-### check-argument-uint
-```scheme
-(check-argument-uint n) -> unspecified
-```
-Check that argument `n` is a non-negative exact integer, or raise an error.
+Return the minimum number of bytes needed to encode `n`. Use
+`uint-length-in-u8` for nonnegative integers and `sint-length-in-u8`
+for signed two's-complement integers. Both return 0 for zero.
 
-### check-argument-sint
 ```scheme
-(check-argument-sint n) -> unspecified
+> (uint-length-in-u8 128)
+1
+> (map sint-length-in-u8 '(-129 -128 0 127 128))
+(2 1 0 1 2)
 ```
-Check that argument `n` is an exact integer, or raise an error.
 
-### check-argument-exact-integer
+### normalize-uint, normalize-sint
 ```scheme
-(check-argument-exact-integer n) -> unspecified
+(normalize-uint x width) -> integer
+(normalize-sint x width) -> integer
 ```
-Check that argument `n` is an exact integer, or raise an error.
 
-### check-argument-positive-integer
-```scheme
-(check-argument-positive-integer n) -> unspecified
-```
-Check that argument `n` is a positive exact integer, or raise an error.
+Keep the low `width` bits of the exact integer `x` and interpret them
+as unsigned or signed two's complement, respectively. Use a nonnegative
+fixnum width for unsigned values and a positive fixnum width for signed values.
 
-### normalize-uint
 ```scheme
-(normalize-uint x length-in-bits) => uint
+> (normalize-uint -1 8)
+255
+> (normalize-sint 255 8)
+-1
 ```
-Given an exact integer `x` and a `length-in-bits`, return
-a non-negative exact integer of given length
-that has the same `length-in-bits` lower order bits as `x`.
-
-### normalize-sint
-```scheme
-(normalize-sint x length-in-bits) => sint
-```
-Given an exact integer `x` and a `length-in-bits`, return
-a (signed) exact integer of given length
-that has the same `length-in-bits` lower order bits as `x`,
-including the sign bit as the (`length-in-bits` minus 1)th.
 
 ### uint-below?
 ```scheme
 (uint-below? x end) -> Bool
 ```
 
-Given any object `x`, return true if it is an non-negative exact integer less than `end` (not included).
+Given any object `x`, return true if it is a non-negative exact integer less than `end` (not included).
 
 ### uint-of-length?
 ```scheme
 (uint-of-length? x length-in-bits) -> Bool
 ```
 
-Given any object `x`, return true if it is an non-negative exact integer
+Given any object `x`, return true if it is a non-negative exact integer
 that can be stored in `length-in-bits` bits, as witnessed by
 its `integer-length` being no greater than `length-in-bits` (included).
 
@@ -323,7 +323,7 @@ than `length-in-bits` (not included).
 
 ### for-each-integer
 ```scheme
-(for-each-integer fun from below)
+(for-each-integer fun from below) -> void
 ```
 
 Given `fun` a function of one argument, call `fun` with each successive increasing integer
@@ -333,7 +333,7 @@ starting with `from` up to and not including `below`.
 
 ### half
 ```scheme
-(half n)
+(half n) -> integer
 ```
 
 Given an integer `n`, return half of `n` if it is even, or half of `n-1` if it is odd.
@@ -347,126 +347,132 @@ Do a binary search in interval [`start`, `end`) to find the least integer for wh
 assuming `pred?` is “increasing”, i.e. if true for some integer in the interval,
 it is true for all greater integers in the interval.
 If no integer in the interval satisfies `pred?`, return `end`. If all do, return `start`.
-If `pred?` isn't actually increasing, return some integer in the interval.
+An empty interval also returns `end`.
 
-## Modular Arithmetics
+## Divisibility and modular arithmetic
+
+These procedures do not run in constant time. Avoid using them with secret
+operands in cryptographic code.
 
 ### divides?
 ```scheme
-(divides f n) -> bool
+(divides? f n) -> Bool
 ```
 
-Given two integers `f` and `n`, return true if `f` is a dividing factor of `n`,
-i.e. there exists a `g` such that `n=f*g`.
-
-::: tip Examples:
-```scheme
-> (divides? 2 256)
-#t
-> (divides? 2 255)
-#f
-```
-:::
+For an integer `f` and a nonnegative integer `n`, test whether `n = f*g`
+for some integer `g`. In particular, zero divides only zero.
 
 ### bezout
 ```scheme
 (bezout a b) -> (values integer integer integer)
 ```
 
-Given two integers `a` and `b`, return three values `x` `y` and `d`,
-such that `d` is the (non-negative) gcd of `a` and `b`, and `a*x+b+y=d`,
-thus forming a Bezout relationship.
+Return Bézout coefficients `x` and `y` followed by the greatest common
+divisor `d`, satisfying `a*x + b*y = d`.
 
-Note: the current implementation doesn't use constant-time computations
-and shouldn't be used for production-grade cryptography.
+```scheme
+> (values->list (bezout 250 100))
+(1 -2 50)
+```
 
-### mult-mod a b n
+### mult-mod
 ```scheme
 (mult-mod a b n) -> integer
 ```
 
-Given two integers `a`, `b` and a positive integer `n`,
-return the product `m` of `a` and `b` modulo `n`.
-
-Note: the current implementation doesn't use constant-time computations
-and shouldn't be used for production-grade cryptography.
-Its performance is only moderate.
+Return `(modulo (* a b) n)` for a nonzero modulus `n`.
 
 ### invert-mod
 ```scheme
 (invert-mod a n) -> integer
 ```
 
-Given an integer `a` and a positive integer `n`,
-return the inverse of `a` modulo `n`,
-or raise an error if `a` is not invertible modulo `n`.
+Return an integer `x` such that `a*x` is congruent to 1 modulo `n`.
+The modulus must be nonzero. An error is raised if `a` and `n` are
+not coprime. Use `modulo` to reduce the result to a standard residue.
 
-Note: the current implementation doesn't use constant-time computations
-and shouldn't be used for production-grade cryptography.
-Its performance is only moderate.
-
-### invert-mod
+### div-mod
 ```scheme
-(invert-mod a n) -> integer
+(div-mod a b n) -> integer
 ```
 
-Given integers `a` and `b` and a positive integer `n`,
-divide `a` by `b` modulo `n`,
-i.e. return an integer `m` such that `a = b*m [n]`,
-if such an integer exists, or raise an error if no such integer exists.
+Return a solution `x` of `b*x ≡ a (mod n)` for nonzero `n`.
+A solution exists exactly when `gcd(b,n)` divides `a`. Otherwise the
+procedure raises an error. The result is unique modulo `n/gcd(b,n)`.
 
-Note: the current implementation doesn't use constant-time computations
-and shouldn't be used for production-grade cryptography.
-Its performance is only moderate.
+For example, 6 has no inverse modulo 15, but 6 times 2 is 12.
+All solutions differ by multiples of 5.
 
-### mult-expt-mod
+```scheme
+> (modulo (div-mod 12 6 15) 5)
+2
+```
+
+### mult-expt-mod, expt-mod
 ```scheme
 (mult-expt-mod a x e n) -> integer
-```
-
-Given integers `a`, `x`, `e` and `n`,
-multiply `a` by `x` to the power `e` modulo `n`.
-If `e` is negative then `x` must be invertible modulo `n`.
-
-Note: the current implementation doesn't use constant-time computations
-and shouldn't be used for production-grade cryptography.
-Its performance is only moderate.
-
-### expt-mod
-```scheme
 (expt-mod x e n) -> integer
 ```
 
-Given integers `x`, `e` and `n`, compute `x` to the power `e` modulo `n`.
-If `e` is negative then `x` must be invertible modulo `n`.
+Compute `a*x^e` or `x^e`, respectively, by repeated squaring modulo `n`.
+For a nonzero modulus, negative exponents require an invertible base.
+Exponent zero returns the original multiplier (`1` for `expt-mod`).
+With modulus zero the procedures use ordinary exponentiation without
+reduction. Use this mode only when the result is an integer.
 
-Note: the current implementation doesn't use constant-time computations
-and shouldn't be used for production-grade cryptography.
-Its performance is only moderate.
+```scheme
+> (expt-mod 3 -1 7)
+5
+> (mult-expt-mod 2 3 4 7)
+1
+```
 
-## Logarithms
+## Logarithms and powers
 
 ### integer-log
 ```scheme
 (integer-log a b) -> integer
 ```
 
-Given two integers `a` and `b`, return the largest natural integer n such that `b**n <= a`.
+For a positive integer `a` and an integer base `b >= 2`, return the
+largest integer `k` such that `b^k <= a`.
 
-### factor-out-powers-of-2
+### integer-digit-count
 ```scheme
-(factor-out-powers-of-2 n) -> integer
+(integer-digit-count a b) -> integer
 ```
 
-Given an integer `n`, return two values:
-the smallest integer `m` such that `n = m*2**k` for some integer `k`,
-and the integer `k`.
+Count the digits of `(abs a)` in integer base `b >= 2`, excluding the
+sign. Zero has one digit.
 
-### factor-out-powers
 ```scheme
-(factor-out-powers a b) -> integer
+> (integer-log 999 10)
+2
+> (integer-digit-count -1000 10)
+4
 ```
 
-Given integers `a` and `b`, return two values:
-the smallest integer `m` such that `a = m*b**k` for some integer `k`,
-and the integer `k`.
+### power-of-2?
+```scheme
+(power-of-2? n) -> Bool
+```
+
+Test whether the integer `n` equals 2 raised to a nonnegative integer
+power. This includes 1 and excludes 0.
+
+### factor-out-powers-of-2, factor-out-powers
+```scheme
+(factor-out-powers-of-2 a) -> (values integer integer)
+(factor-out-powers a b) -> (values integer integer)
+```
+
+For a nonzero integer `a` and an integer base `b >= 2`, return `q` and
+`k` such that `a = q*b^k` and `k` is as large as possible.
+The first procedure specializes the operation to base 2, so `q` is odd.
+
+```scheme
+> (values->list (factor-out-powers-of-2 -40))
+(-5 3)
+> (values->list (factor-out-powers 1000 5))
+(8 3)
+```

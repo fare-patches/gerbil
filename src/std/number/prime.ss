@@ -57,16 +57,18 @@
 ;; that is not divisible by a factor of the wheel size, and its position in the wheel.
 (def (wheel-next (wheel : :vector)
                  (number : :integer)
-                 (position : :fixnum := (wheel-position wheel number)))
+                 (position : :fixnum := (wheel-position wheel number))) => :values
   (let ((increment (vector-ref wheel position)))
     (values (+ number increment)
             (modulo (fx+ position increment) (vector-length wheel)))))
 
 ;; Given an integer `n`, return the `n`th prime number, starting with prime number 2 at index 1
 (def nth-prime
-  (memoize-recursive-sequence
-   (lambda (n) (next-prime-above/wheel (nth-prime (1- n))))
-   cache: primes))
+  (let (lookup
+        (memoize-recursive-sequence
+         (lambda (n) (next-prime-above/wheel (nth-prime (1- n))))
+         cache: primes))
+    (lambda ((n : :fixnum)) => :integer (: (lookup n) :integer))))
 
 ;; sieve: 1 if the number is prime, 0 if composite. Must be initialized to 1 beyond the fill-pointer.
 ;; To save half the space, we only store a bitmask for odd numbers, so
@@ -132,7 +134,7 @@
   (: (ExtensibleVector-ref primes (1- (ExtensibleVector-fill-pointer primes))) :integer))
 
 ;; Run the sieve of Erathostenes up to `n`
-(def (erathostenes-sieve (n :~ positive-integer? :- :integer))
+(def (erathostenes-sieve (n :~ positive-integer? :- :integer)) => :void
   (def m (sieve-end))
   (def u (half (1+ n)))
   (def (sieve! p) ;; sieve away multiples of an odd prime number
@@ -175,11 +177,13 @@
 ;; This is a naive implementation using the sieve of Erathostenes.
 (def pi-cache (list->ExtensibleVector '(0 0 1 2 2 3 3 4 4 4 4)))
 (def pi-function
-  (memoize-recursive-sequence
-   (lambda (n)
-     (erathostenes-sieve (1+ n))
-     (+ (pi-function (1- n)) (if (sieve-prime? n) 1 0)))
-   cache: pi-cache))
+  (let (lookup
+        (memoize-recursive-sequence
+         (lambda (n)
+           (erathostenes-sieve (1+ n))
+           (+ (pi-function (1- n)) (if (sieve-prime? n) 1 0)))
+         cache: pi-cache))
+    (lambda ((n : :fixnum)) => :integer (: (lookup n) :integer))))
 
 ;; Given an integer N, return a non-decreasing list of its prime factors, using the sieve
 (def (factor (n :~ positive-integer? :- :integer)) => :list
@@ -221,7 +225,7 @@
     #t)) ;; witness that n is composite
 
 ;; Return true if n passes the strong probable-prime test for every supplied base.
-(def (prime?/miller (n : :integer) (as : :list))
+(def (prime?/miller (n : :integer) (as : :list)) => :boolean
   (check-argument (>= n 2) "2 or more" n)
   (if (even? n)
     (= n 2)
@@ -253,7 +257,7 @@
 ;; Hence we can apply Miller with all primes p under that limit,
 ;; which is a *whole lot* more tests than Miller-Rabin, but guaranteed true,
 ;; rather than heuristically with high probability:
-(def (prime?/grh (n : :integer))
+(def (prime?/grh (n : :integer)) => :boolean
   (check-argument (>= n 3000) "3000 or more" n)
   (def n-1 (- n 1))
   (defvalues (d r) (factor-out-powers-of-2 n-1))

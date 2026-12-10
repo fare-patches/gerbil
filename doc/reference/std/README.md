@@ -4,6 +4,7 @@ Gerbil comes bundled with an extensive standard library. This section is just fo
 
 ## Numbers
 
+- [Miscellaneous number functions (`:std/number/misc`)](number/misc.md)
 - [Prime number functions (`:std/number/prime`)](number/prime.md)
 
 
