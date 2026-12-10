@@ -166,6 +166,8 @@
     "hash/misc"
 
     "struct/deque"
+    "struct/doubly-linked"
+    "struct/doubly-linked-list"
     "struct/lru"
     "struct/option"
     "struct/queue"
