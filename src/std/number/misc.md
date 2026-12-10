@@ -1,8 +1,11 @@
 # Miscellaneous Number Functions
 
 This module offers various functions to manipulate numbers
-that are not otherwise offered by R7RS, Gambit,
-or SRFI 141, 144, 151 (the SRFIs are not presently included in Gerbil, though).
+that are not otherwise offered by R7RS, Gambit.
+Note that SRFI 141 (integer division) and 151 (bitwise operations)
+are now builtin to Gambit and Gerbil;
+however, what Gambit and Gerbil provide for floating-point operations
+is not fully compatible with SRFI 144.
 
 ::: tip To use the bindings from this module:
 ```scheme
