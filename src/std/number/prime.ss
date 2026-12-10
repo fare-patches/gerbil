@@ -29,6 +29,9 @@
   (only-in :std/number/misc uint? positive-integer? mult-mod expt-mod pre-increment! half ceiling-align
            factor-out-powers-of-2 least-integer))
 
+;; When adding prime state or changing its initial values, review
+;; with-cold-primes in prime-test.ss, which recreates the initial state for tests.
+
 ;; An extensible vector containing the increasing sequence of all small enough primes
 ;; NB: the initial 0 is so the useful array indices start with 1, keeping with convention.
 ;; Note that this ExtensibleVector must contain all the primes already in the prime-sieve below.

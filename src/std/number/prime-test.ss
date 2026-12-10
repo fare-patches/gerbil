@@ -2,17 +2,68 @@
 
 (import
   :std/iter
-  (only-in :std/misc/process run-process/batch)
   :std/number/misc
   :std/number/prime
-  :std/source
+  :std/vector/extensible
   :std/test)
+
+;; Earlier tests may have grown either cache. nth-prime closes over primes,
+;; so keep the objects and swap their backing storage and fill pointers.
+;; Resetting only the pointers would leave previously sieved bits in place.
+;; Save the fields after the type descriptor and restore them even if a check
+;; exits the test early. No other thread may use the caches during this test.
+;;
+;; Keep these seeds in sync with prime.ss. If the cold checks start using
+;; pi-function, save, reset and restore pi-cache here too. Do the same for
+;; any new mutable state the checks depend on.
+(def (with-cold-primes (thunk : :procedure))
+  (def saved-primes (cdr (struct->list primes)))
+  (def saved-sieve (cdr (struct->list prime-sieve)))
+  (unwind-protect
+    (begin
+      (struct-instance-init! primes (vector 0 2 3 5 7 11 13) 7)
+      (struct-instance-init! prime-sieve (u8vector #x6e) 8)
+      (thunk))
+    (begin
+      (apply struct-instance-init! primes saved-primes)
+      (apply struct-instance-init! prime-sieve saved-sieve))))
 
 (def prime-test
   (test-suite "test suite for std/number/prime"
     (test-case "cold prime cache and sieve boundaries"
-      (run-process/batch [(path-expand "~~bin/gxi")
-                          (path-expand "prime-test-cold.ss" (this-source-directory))]))
+      (with-cold-primes
+        (lambda ()
+          (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13))
+          (check (vector-length (compute-prime-wheel '(17))) => 17)
+          (check (largest-sieve-prime) => 13)
+          (check (map next-prime-above '(1 2 3 5 12 13)) => '(2 3 5 7 13 17))
+          ;; Exercise a one-slot miss, then a miss that reserves three slots at once.
+          (check (nth-prime 7) => 17)
+          (check (vector-length (compute-prime-wheel '(17))) => 17)
+          (check (nth-prime 10) => 29)
+          (check (next-prime-above 17) => 19)
+          (erathostenes-sieve 24)
+          (check (sieve-end) => 25)
+          (check (sieve-prime? 24) => #f)
+          (check-exception (sieve-prime? 25) true)
+          (check (prime? 25) => #f)
+          (check (erathostenes-sieve 32) => (void))
+          (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13 17 19 23 29 31))
+          (check (sieve-prime? 25) => #f)
+          ;; Run before growing the cache: 121 survives the 2*3*5*7 wheel.
+          (erathostenes-sieve 120)
+          (check (largest-sieve-prime) => 113)
+          (check (prime? 121) => #f)
+          (check (next-prime-above 113) => 127)
+          (check (nth-prime 31) => 127)
+          (erathostenes-sieve 127)
+          (check (sieve-end) => 129)
+          (check (sieve-prime? 127) => #t)
+          (check (sieve-prime? 128) => #f)
+          (check-exception (sieve-prime? 129) true)
+          (check (sieve-prime? 121) => #f)
+          (check (next-prime-above 113) => 127)
+          (check (nth-prime 32) => 131))))
     (test-case "simple primes"
       (check (compute-prime-wheel '(2)) => #(1 2))
       (check (compute-prime-wheel '(2 3 5)) =>
