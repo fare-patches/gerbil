@@ -1,8 +1,25 @@
-(import :std/error :std/test :std/hash/ordered :std/struct/doubly-linked-list)
+(import :std/error :std/test :std/iter :std/hash/ordered :std/struct/doubly-linked-list)
 (export ordered-test)
 
 (def ordered-test
   (test-suite "ordered hash tables"
+    (test-case "iteration and list conversions agree on insertion order"
+      (def ht (new-ordered-hash-table))
+      (check (for/collect (e ht) e) => [])
+      (hash-put! ht 'a 1)
+      (hash-put! ht 'b 2)
+      (hash-put! ht 'c 3)
+      (hash-remove! ht 'a)
+      (hash-put! ht 'a 4)
+      (for-each
+       (lambda (h)
+         (check (for/collect (e h) e) => '((b . 2) (c . 3) (a . 4)))
+         (check (hash->list h) => '((b . 2) (c . 3) (a . 4)))
+         (check (hash->plist h) => '(b 2 c 3 a 4))
+         (check (hash-keys h) => '(b c a))
+         (check (hash-values h) => '(2 3 4)))
+       [ht (hash-copy ht)]))
+
     (test-case "hash operations preserve node identity and insertion order"
       (def ht (new-ordered-hash-table))
       (def (keys h)

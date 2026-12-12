@@ -1,5 +1,5 @@
 ;;; -*- Gerbil -*-
-(import :std/error :std/interface :std/struct/doubly-linked)
+(import :std/error :std/interface :std/iter/interface :std/struct/doubly-linked)
 (export (interface-out DoublyLinked)
         DoublyLinkedList DoublyLinkedList? new-doubly-linked-list
         DoublyLinkedNode DoublyLinkedNode? DoublyLinkedBox DoublyLinkedBox?
@@ -136,3 +136,18 @@
              (check-list xs)
              (check-element xs n)
              (unsafe-doubly-linked-unlink! n))))
+
+(defstruct ListCursor (head node) final: #t)
+
+(implement Iterator ListCursor
+  (next!
+   (lambda (self)
+     (let (node self.node)
+       (if (eq? node self.head)
+         #!eof
+         (begin
+           (set! self.node (DoublyLinkedNode-next node))
+           (DoublyLinkedBox-value node)))))))
+
+(implement Iterable DoublyLinkedList
+  (iter (lambda (xs) (Iterator (make-ListCursor xs xs.next)))))

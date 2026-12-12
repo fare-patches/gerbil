@@ -7,17 +7,25 @@ implementation, pass an empty mutable hash table. For example,
 
 A nonempty index raises `ContractViolation` and remains unchanged.
 On success, the ordered table takes exclusive ownership of the supplied
-index. Do not access or reuse it afterward. Use a strong index that
-can store the ordered table's internal entry objects. Both `hash-new`
-and `hash-copy` obtain independent indexes through `HashTable-new`.
+index. Do not access or reuse it afterward. The index must accept the
+table's internal entry objects as values. Weak hash tables are unsupported.
+The linked list keeps every key and value alive while its entry is linked.
+Both `hash-new` and `hash-copy` obtain independent indexes through
+`HashTable-new`.
 
 All runtime `HashTable` operations work on the result. `hash-for-each`
 visits entries in insertion order. Replacing or reading a key preserves
 its position and original key object. Deleting and reinserting appends.
 `hash-copy` gives an independent shallow copy in the same order.
 `hash-new` returns an empty ordered table with the same index policy.
-Gerbil's generic `hash->list` and `hash-keys` accumulate with `cons`
-and consequently return the reverse of traversal order.
+`hash->list`, `hash->plist`, `hash-keys` and `hash-values` return results
+in insertion order. They walk the links backwards and prepend each result.
+
+With `:std/iter`, `(for/collect (entry ht) entry)` yields the same pairs
+in the same order as `(hash->list ht)`. Use `in-hash-keys` or
+`in-hash-values` to iterate over just the keys or values.
+
+## Node handles
 
 Import `:std/struct/doubly-linked-list` for the `DoublyLinked` operations.
 The table itself is the head sentinel. Each indexed entry holds its key,

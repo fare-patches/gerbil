@@ -1,5 +1,6 @@
 ;;; -*- Gerbil -*-
-(import :std/error :std/interface :std/struct/doubly-linked-list)
+(import :std/error :std/interface :std/iter/interface :std/iter/iterators
+        :std/struct/doubly-linked-list)
 (export OrderedHashTable? new-ordered-hash-table)
 
 (defstruct (OrderedHashTable DoublyLinkedList) ((index : HashTable)) final: #t)
@@ -94,3 +95,15 @@
   (unlink! (lambda (ht n)
              (check-entry ht n)
              (remove-entry! ht n))))
+
+;; List-producing hash operations prepend each result.
+(defmethod {HashTable::for-each-reverse OrderedHashTable}
+  (lambda ((ht : OrderedHashTable) (proc : :procedure))
+    (let loop ((node ht.prev))
+      (unless (eq? node ht)
+        (using (entry node :- OrderedHashEntry)
+          (proc entry.key entry.value)
+          (loop entry.prev))))))
+
+(implement Iterable OrderedHashTable
+  (iter (lambda (ht) (in-hash ht))))
