@@ -23,8 +23,11 @@
     (test-case "sequence boundaries"
       (check (nth-prime 0) => 0)
       (check (map pi-function '(0 1 2 3 4 10 11 12)) => '(0 0 1 2 2 4 5 5))
-      (check-exception (nth-prime -1) true)
-      (check-exception (pi-function -1) true)
+      (for-each
+       (lambda (n)
+         (check-exception (nth-prime n) ContractViolation?)
+         (check-exception (pi-function n) ContractViolation?))
+       [-1 1.0 (expt 2 100)])
       (check (factor 1) => [])
       (check (map prime? '(-7 -6 -1 0 1)) => '(#t #f #f #f #f)))
     (test-case "Miller witnesses and GRH lower bound"

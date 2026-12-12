@@ -68,7 +68,8 @@
         (memoize-recursive-sequence
          (lambda (n) (next-prime-above/wheel (nth-prime (1- n))))
          cache: primes))
-    (lambda ((n : :fixnum)) => :integer (: (lookup n) :integer))))
+    (lambda ((n :~ nonnegative-fixnum? :- :fixnum)) => :integer
+      (: (lookup n) :integer))))
 
 ;; sieve: 1 if the number is prime, 0 if composite. Must be initialized to 1 beyond the fill-pointer.
 ;; To save half the space, we only store a bitmask for odd numbers, so
@@ -183,7 +184,8 @@
            (erathostenes-sieve (1+ n))
            (+ (pi-function (1- n)) (if (sieve-prime? n) 1 0)))
          cache: pi-cache))
-    (lambda ((n : :fixnum)) => :integer (: (lookup n) :integer))))
+    (lambda ((n :~ nonnegative-fixnum? :- :fixnum)) => :integer
+      (: (lookup n) :integer))))
 
 ;; Given an integer N, return a non-decreasing list of its prime factors, using the sieve
 (def (factor (n :~ positive-integer? :- :integer)) => :list
