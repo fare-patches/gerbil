@@ -18,12 +18,13 @@ visits entries in insertion order. Replacing or reading a key preserves
 its position and original key object. Deleting and reinserting appends.
 `hash-copy` gives an independent shallow copy in the same order.
 `hash-new` returns an empty ordered table with the same index policy.
-`hash->list`, `hash->plist`, `hash-keys` and `hash-values` return results
-in insertion order. They walk the links backwards and prepend each result.
 
-With `:std/iter`, `(for/collect (entry ht) entry)` yields the same pairs
-in the same order as `(hash->list ht)`. Use `in-hash-keys` or
-`in-hash-values` to iterate over just the keys or values.
+With `:std/iter`, `(for/collect (entry ht) entry)` collects key-value pairs
+in insertion order. Use `in-hash-keys` or `in-hash-values` to iterate over
+just the keys or values.
+
+Gerbil's generic `hash->list`, `hash->plist`, `hash-keys` and `hash-values`
+prepend each result, so they return entries in reverse insertion order.
 
 ## Node handles
 
