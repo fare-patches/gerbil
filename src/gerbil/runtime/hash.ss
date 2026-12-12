@@ -587,16 +587,24 @@ namespace: #f
   => :boolean
   (not (eq? (h.ref k absent-value) absent-value)))
 
+;; Prepending while walking backwards preserves a table's traversal order.
+;; Keep the existing order for tables without a reverse traversal method.
+(def (hash-collect-for-each (h : HashTable) (proc : :procedure))
+  (let (obj (&interface-instance-object h))
+    (cond ((method-ref obj 'HashTable::for-each-reverse)
+           => (lambda (walk) (walk obj proc)))
+          (else (HashTable-for-each h proc)))))
+
 (defhash-method (hash->list h)
   => :list
   (let (lst [])
-    (h.for-each (lambda (k v) (set! lst (cons (cons k v) lst))))
+    (hash-collect-for-each h (lambda (k v) (set! lst (cons (cons k v) lst))))
     lst))
 
 (defhash-method (hash->plist h)
   => :list
   (let (lst [])
-    (h.for-each (lambda (k v) (set! lst (cons* k v lst))))
+    (hash-collect-for-each h (lambda (k v) (set! lst (cons* k v lst))))
     lst))
 
 (def (hash-for-each (proc : :procedure) (h : HashTable))
@@ -621,13 +629,13 @@ namespace: #f
 (defhash-method (hash-keys h)
   => :list
   (let (result [])
-    (h.for-each (lambda (k v) (set! result (cons k result))))
+    (hash-collect-for-each h (lambda (k v) (set! result (cons k result))))
     result))
 
 (defhash-method (hash-values h)
   => :list
   (let (result [])
-    (h.for-each (lambda (k v) (set! result (cons v result))))
+    (hash-collect-for-each h (lambda (k v) (set! result (cons v result))))
     result))
 
 (defhash-method (hash-copy h)
