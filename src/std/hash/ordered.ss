@@ -7,6 +7,8 @@
 
 (def (new-table (index : HashTable))
   => OrderedHashTable
+  (unless (zero? (hash-length index))
+    (raise-contract-violation new-ordered-hash-table "Expected an empty hash table as index"))
   (let (ht (make-OrderedHashTable #f #f index))
     (using (ht :- OrderedHashTable)
       (set! ht.prev ht)
@@ -15,7 +17,7 @@
 
 (def* new-ordered-hash-table
   (() => OrderedHashTable (new-table (make-hash-table)))
-  (((prototype : HashTable)) => OrderedHashTable (new-table (hash-new prototype))))
+  (((index : HashTable)) => OrderedHashTable (new-table index)))
 
 (def (lookup (ht : OrderedHashTable) key default)
   (cond ((hash-get ht.index key) => unsafe-doubly-linked-value)

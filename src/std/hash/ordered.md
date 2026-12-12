@@ -1,11 +1,15 @@
 # Insertion-ordered hash tables
 
 Import `:std/hash/ordered`. `(new-ordered-hash-table)` creates an empty
-table with its own default `equal?` index. To select a key comparison and hash
-implementation, supply a prototype, for example `(new-ordered-hash-table (make-hash-table-eq))`.
-The prototype may already contain entries. Its `HashTable-new` method
-supplies an empty index, and each table can be modified independently. Use a
-strong hash table. The ordered table holds strong references to entries.
+table with its own `equal?` index. To choose the comparison or hash
+implementation, pass an empty mutable hash table. For example,
+`(new-ordered-hash-table (make-hash-table-eq))` compares keys by identity.
+
+A nonempty index raises `ContractViolation` and remains unchanged.
+On success, the ordered table takes exclusive ownership of the supplied
+index. Do not access or reuse it afterward. Use a strong index that
+can store the ordered table's internal entry objects. Both `hash-new`
+and `hash-copy` obtain independent indexes through `HashTable-new`.
 
 All runtime `HashTable` operations work on the result. `hash-for-each`
 visits entries in insertion order. Replacing or reading a key preserves
