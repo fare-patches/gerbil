@@ -2,21 +2,53 @@
 
 (import
   :std/iter
-  :std/vector/extensible
+  (only-in :std/misc/process run-process/batch)
   :std/number/misc
   :std/number/prime
+  :std/source
   :std/test)
 
 (def prime-test
-  (test-suite "test suite for std/misc/prime"
+  (test-suite "test suite for std/number/prime"
+    (test-case "cold prime cache and sieve boundaries"
+      (run-process/batch [(path-expand "~~bin/gxi")
+                          (path-expand "prime-test-cold.ss" (this-source-directory))]))
+    (test-case "wheel wraparound and explicit position"
+      (def w (compute-prime-wheel '(2 3)))
+      (check (wheel-position w 11) => 5)
+      (check (values->list (wheel-next w 11)) => '(13 1))
+      (check (values->list (wheel-next w 11 5)) => '(13 1))
+      (check-exception (compute-prime-wheel []) true)
+      (check-exception (compute-prime-wheel '(1 3)) true))
+    (test-case "sequence boundaries"
+      (check (nth-prime 0) => 0)
+      (check (map pi-function '(0 1 2 3 4 10 11 12)) => '(0 0 1 2 2 4 5 5))
+      (for-each
+       (lambda (n)
+         (check-exception (nth-prime n) ContractViolation?)
+         (check-exception (pi-function n) ContractViolation?))
+       [-1 1.0 (expt 2 100)])
+      (check (factor 1) => [])
+      (check (map prime? '(-7 -6 -1 0 1)) => '(#t #f #f #f #f)))
+    (test-case "Miller witnesses and GRH lower bound"
+      ;; 2047 is a strong pseudoprime to base 2, but not to base 3.
+      (check (witness-of-compositeness? 2 2047 2046 1 1023) => #f)
+      (check (witness-of-compositeness? 3 2047 2046 1 1023) => #t)
+      (check-exception (witness-of-compositeness? 3 2047 2046 0 2046) true)
+      (check-exception (prime?/miller 1 '(2)) true)
+      (check-exception (prime?/grh 2999) true)
+      (check (prime?/grh 3000) => #f)
+      (check (prime?/grh 3001) => #t))
     (test-case "simple primes"
+      (check (compute-prime-wheel '(2)) => #(1 2))
+      (check (compute-prime-wheel '(2 3 5)) =>
+             #(1 6 5 4 3 2 1 4 3 2 1 2 1 4 3 2 1 2 1 4 3 2 1 6 5 4 3 2 1 2))
       (check (map prime? (iota 20)) => [#f #f #t #t #f #t #f #t #f #f
                                            #f #t #f #t #f #f #f #t #f #t])
-      (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13))
-      (check (erathostenes-sieve 32) => (void))
-      (check (ExtensibleVector->vector primes) => #(0 2 3 5 7 11 13 17 19 23 29 31))
+      (check-exception (compute-prime-wheel '(2 9)) true)
+      (check-exception (compute-prime-wheel '(-2 -3)) true)
       (check (nth-prime 1000) => 7919)
-      (check (ExtensibleVector->vector primes) =>
+      (check (list->vector (map nth-prime (iota 1001))) =>
              #(0 2 3 5 7 11 13 17 19 23 29
                  31 37 41 43 47 53 59 61 67 71
                  73 79 83 89 97 101 103 107 109 113
@@ -127,9 +159,29 @@
                  (repeat 7 6)... (repeat 11 2)... (repeat 13 3)...
                  17 19 23 29 31 41 47 59 71])
       (check (factor 625) => '(5 5 5 5)))
-    (test-case "miller / miller-rabin primality testing"
+    (test-case "Miller-Rabin arguments"
+      (check (map prime?/miller-rabin '(2 3 4 5 6)) => '(#t #t #f #t #f))
+      (check (prime?/miller-rabin 5 0) => #t)
+      (check-exception (prime?/miller-rabin 9 -1) true))
+    (test-case "deterministic Miller cutoffs"
+      (def cutoff12 318665857834031151167461)
+      (def cutoff13 3317044064679887385961981)
+      (check (every procedure? (map cdr (vector->list prime-lookup))) => #t)
+      (check (prime?/miller cutoff12 '(2 3 5 7 11 13 17 19 23 29 31 37)) => #t)
+      (check (prime?/miller cutoff12 '(41)) => #f)
+      (check (prime? cutoff12 #t) => #f)
+      (check (prime?/miller cutoff13 '(43)) => #f)
+      (check (prime? cutoff13 #t) => #f)
+      (check (prime? (- cutoff13) #t) => #f)
+      (check (prime? (1+ cutoff13) #t) => #f)
+      (let (state (random-source-state-ref default-random-source))
+        (check (prime? (1- (expt 2 89)) #t) => #t)
+        (check (random-source-state-ref default-random-source) => state)))
+     (test-case "miller / miller-rabin primality testing"
+      (check (prime?/miller 9 '(18 2)) => #f)
       (for (i (in-range 2 1000))
         (check [i (prime?/miller i '(9345883071009581737))] => [i (prime?/sieve i)]))
+      (check (prime?/miller 98207 '(9345883071009581737)) => #t) ;; prime factor of the base
       (check (prime?/miller 3317044064679887385961981 '(2 3 5 7 11 13 17 19 23 29 31 37 41)) => #t)
       (defrule (checks n ...)
         (begin (check (prime? n) => #f) ...))

@@ -46,7 +46,7 @@
   (reduce xmin +inf.0 l))
 (defrule (xmin! x y ...)
   (set! x (xmin x y ...)))
-(def (xmin/map (f : :procedure) (l : :list) (base : :real := +inf.0))
+(def (xmin/map (f : :procedure) (l : :list) (base : :real := +inf.0)) => :real
   (let/cc return
     (when (eqv? base -inf.0) (return -inf.0))
     (for-each (lambda (i)
@@ -65,7 +65,7 @@
   (reduce xmax -inf.0 l))
 (defrule (xmax! x y ...)
   (set! x (xmax x y ...)))
-(def (xmax/map (f : :procedure) (l : :list) (base : :real := -inf.0))
+(def (xmax/map (f : :procedure) (l : :list) (base : :real := -inf.0)) => :real
   (let/cc return
     (when (eqv? base +inf.0) (return +inf.0))
     (for-each (lambda (i)
@@ -95,7 +95,7 @@
   (begin0 place (decrement! place decrement ...)))
 
 ;;; Make a new counter with a start value
-(def (make-counter (n 0))
+(def (make-counter (n : :number := 0)) => :procedure
   (case-lambda
     (() (post-increment! n))
     ((x) (post-increment! n x))
@@ -162,13 +162,13 @@
 (def (sint-length-in-u8 (n : :integer)) => :integer
   (if (zero? n) 0 (n-bits->n-u8 (1+ (integer-length n)))))
 
-(def (uint-below? n (end : :real)) => :boolean
+(def (uint-below? (n : :t) (end : :real)) => :boolean
   (and (uint? n) (< n end)))
 
-(def (uint-of-length? x (length-in-bits : :fixnum)) => :boolean
+(def (uint-of-length? (x : :t) (length-in-bits : :fixnum)) => :boolean
   (and (uint? x) (<= (integer-length x) length-in-bits)))
 
-(def (sint-of-length? x (length-in-bits : :fixnum)) => :boolean
+(def (sint-of-length? (x : :t) (length-in-bits : :fixnum)) => :boolean
   (and (sint? x) (< (integer-length x) length-in-bits)))
 
 ;; Normalize an integer into an unsigned integer of given length in bits
@@ -184,7 +184,7 @@
 
 ;; Iterate a function with an integer argument ranging from one value
 ;; increasing by one until it reaches another value (excluded)
-(def (for-each-integer (fun : :procedure) (from : :integer) (below : :integer))
+(def (for-each-integer (fun : :procedure) (from : :integer) (below : :integer)) => :void
   (let loop ((i from))
     (when (< i below)
       (fun i)
@@ -214,11 +214,11 @@
       (zero? (modulo n f))))
 
 ;; Given integers a and b, return values x y d such that
-;; d is (non-negative) gcd of a and b, and a*x+b+y=d
+;; d is (non-negative) gcd of a and b, and a*x+b*y=d
 (def (bezout (a : :integer) (b : :integer)) => :values
   (def (eea a b) ;; Extended Euclid's Algorithm, where b is non-negative
     (if (zero? b)
-      (values 1 0 a)
+      (if (negative? a) (values -1 0 (- a)) (values 1 0 a))
       (let*-values (((q r) (floor/ a b)) ;; a=q*b+r ;; r=a-q*b ;; 0<=r<b
                     ((x y d) (eea b r))) ;; d=b*x+r*y=b*x+(a-q*b)*y=b*(x-q*y)+a*y
          (values y (- x (* q y)) d))))
@@ -227,7 +227,7 @@
       (values x (- y) d))
     (eea a b)))
 
-(definline (not-zero? (x : :t)) => :boolean
+(definline (not-zero? (x : :number)) => :boolean
   (not (zero? x)))
 
 (def (mult-mod (a : :integer) (b : :integer) (n :~ not-zero? : :integer)) => :integer

@@ -6,11 +6,12 @@
 ;; See the paper by Melissa E. O'Neill: https://www.cs.hmc.edu/~oneill/papers/Sieve-JFP.pdf
 ;; The algorithm will scale up to around 1e8 using a few GiB of memory.
 ;; NB: This code maintains global tables and is generally not thread-safe.
+;; Introduce and use your own locks (or per-thread tables) if you need multithreading.
 
-;; 2. Miller-Rabin probabilistic primality test, and deterministic variants for small enough numbers
+;; 2. Miller-Rabin probabilistic primality test, and deterministic variants
 ;; https://en.wikipedia.org/wiki/Miller%E2%80%93Rabin_primality_test
 
-(export #t)
+(export (except-out #t next-prime-above/wheel))
 
 (import
   :std/iter
@@ -19,7 +20,7 @@
            ExtensibleVector-ref ExtensibleVector-ref-set!
            ExtensibleVector-push! extend-ExtensibleVector!
            ExtensibleVector-fill-pointer ExtensibleVector-fill-pointer-set!
-           list->ExtensibleVector ExtensibleVector->list
+           list->ExtensibleVector
            make-ExtensibleBitVector ExtensibleBitVector-ref
            ExtensibleBitVector-fill-pointer ExtensibleBitVector-fill-pointer-set!
            ExtensibleBitVector-set? ExtensibleBitVector-set!)
@@ -37,20 +38,16 @@
 ;; that at index I contains the smallest positive increment J such that I+J is a unit modulo M.
 ;; This makes it easier to skip over obvious composite numbers when looking for primes.
 (def (compute-prime-wheel (prime-list : :list)) => :vector
-  (def product (reduce * 1 prime-list))
+  (def product (and (every positive-integer? prime-list) (reduce * 1 prime-list)))
   (unless (and (fixnum? product)
                (<= 2 product)
-               (let (p (ExtensibleVector->list primes)) (every (cut member <> p) prime-list)))
+               (every prime? prime-list))
     (raise-bad-argument compute-prime-wheel "invalid list of primes" prime-list))
   (def rp (list->vector (for/collect (n (in-range product)) (= 1 (gcd n product)))))
   (list->vector (for/collect (n (in-range product))
                   (let/cc return
-                    (for (i (in-range 1 product))
+                    (for (i (in-range 1 (1+ product)))
                       (when (vector-ref rp (modulo (+ n i) product)) (return i)))))))
-
-;; A wheel for skipping over numbers that are divisible by small primes. See `compute-prime-wheel`.
-;; Note that the these numbers MUST already be in `primes`, or else the sieve will fail.
-(def wheel (compute-prime-wheel '(2 3 5 7)))
 
 ;; Compute the position of a `number` in the `wheel`. See `compute-prime-wheel`.
 (def (wheel-position (wheel : :vector) (number : :integer)) => :fixnum
@@ -60,46 +57,59 @@
 ;; that is not divisible by a factor of the wheel size, and its position in the wheel.
 (def (wheel-next (wheel : :vector)
                  (number : :integer)
-                 (position : :fixnum := (wheel-position wheel number)))
+                 (position : :fixnum := (wheel-position wheel number))) => :values
   (let ((increment (vector-ref wheel position)))
     (values (+ number increment)
             (modulo (fx+ position increment) (vector-length wheel)))))
 
 ;; Given an integer `n`, return the `n`th prime number, starting with prime number 2 at index 1
 (def nth-prime
-  (memoize-recursive-sequence
-   (lambda (n) (next-prime-above (nth-prime (1- n))))
-   cache: primes))
+  (let (lookup
+        (memoize-recursive-sequence
+         (lambda (n) (next-prime-above/wheel (nth-prime (1- n))))
+         cache: primes))
+    (lambda ((n :~ nonnegative-fixnum? :- :fixnum)) => :integer
+      (: (lookup n) :integer))))
 
 ;; sieve: 1 if the number is prime, 0 if composite. Must be initialized to 1 beyond the fill-pointer.
-;; To save half the space, we only store a bitmask for odd numbers.
+;; To save half the space, we only store a bitmask for odd numbers, so
+;; element at index i represents integer 2*i+1.
 ;; We could further save space, by using a variant of the 2,3,5,7-wheel,
 ;; from 50% to under 23% (48/210), but that would mean a much larger access factor constant.
+
 (def prime-sieve (make-ExtensibleBitVector #u8(#x6E) 8))
 
 (definline (double (n : :integer)) => :integer
   (+ n n))
 
-;; Return how far we can use the sieve
+;; The first unsieved odd number.
 (def (sieve-end) => :integer
-  (double (ExtensibleBitVector-fill-pointer prime-sieve)))
+  (: (1+ (double (ExtensibleBitVector-fill-pointer prime-sieve))) :integer))
 
 ;; return true if the sieve found the number to be prime,
 ;; false if the number was found to be composite,
 ;; raise an error if the sieve wasn't run far enough to tell
 (def (sieve-prime? (n :~ uint? :- :integer)) => :boolean
-  (unless (< n (sieve-end))
+  (when (>= n (sieve-end))
     (error "sieve not run far enough to test prime"))
   (if (bit-set? 0 n)
     (ExtensibleBitVector-set? prime-sieve (half n))
     (= n 2))) ;; handle even numbers
 
-;; Return the next prime number P such that P > N
-(def (next-prime-above (n :~ positive-integer? :- :integer)) => :integer
-  ;;(check-argument (and (exact-integer? n) (positive? n)) "not a positive integer")
+;; Used above the cached range and while the memoizer is filling new slots.
+(def (next-prime-above/wheel (n : :integer)) => :integer
   (let loop ((k n) (wp (wheel-position wheel n)))
     (defvalues (l p) (wheel-next wheel k wp))
     (if (prime? l) l (loop l p))))
+
+;; Return the next prime number P such that P > N
+(def (next-prime-above (n :~ positive-integer? :- :integer)) => :integer
+  (if (< n (largest-sieve-prime))
+    (ExtensibleVector-ref primes
+                          (least-integer
+                           (lambda (i) (> (ExtensibleVector-ref primes i) n))
+                           1 (ExtensibleVector-fill-pointer primes)))
+    (next-prime-above/wheel n)))
 
 ;; Given a small integer N, is it a prime number?
 ;; Answer using Erathostenes' sieve.
@@ -125,9 +135,9 @@
   (: (ExtensibleVector-ref primes (1- (ExtensibleVector-fill-pointer primes))) :integer))
 
 ;; Run the sieve of Erathostenes up to `n`
-(def (erathostenes-sieve (n :~ positive-integer? :- :integer))
-  (def m (1+ (double (ExtensibleBitVector-fill-pointer prime-sieve)))) ; smallest odd number not sieved yet
-  (def u (1+ (half n)))
+(def (erathostenes-sieve (n :~ positive-integer? :- :integer)) => :void
+  (def m (sieve-end))
+  (def u (half (1+ n)))
   (def (sieve! p) ;; sieve away multiples of an odd prime number
     (def p2 (* p p))
     (let loop ((q (half (if (>= p2 m) p2
@@ -168,11 +178,14 @@
 ;; This is a naive implementation using the sieve of Erathostenes.
 (def pi-cache (list->ExtensibleVector '(0 0 1 2 2 3 3 4 4 4 4)))
 (def pi-function
-  (memoize-recursive-sequence
-   (lambda (n)
-     (erathostenes-sieve (1+ n))
-     (+ (pi-function (1- n)) (if (sieve-prime? n) 1 0)))
-   cache: pi-cache))
+  (let (lookup
+        (memoize-recursive-sequence
+         (lambda (n)
+           (erathostenes-sieve (1+ n))
+           (+ (pi-function (1- n)) (if (sieve-prime? n) 1 0)))
+         cache: pi-cache))
+    (lambda ((n :~ nonnegative-fixnum? :- :fixnum)) => :integer
+      (: (lookup n) :integer))))
 
 ;; Given an integer N, return a non-decreasing list of its prime factors, using the sieve
 (def (factor (n :~ positive-integer? :- :integer)) => :list
@@ -213,11 +226,9 @@
       (when (= x n-1) (return #f))) ;; not a witness
     #t)) ;; witness that n is composite
 
-;; Is integer N a prime number? Use Miller method to check,
-;; with a list of candidate witnesses AS,
-;; typically the list of the N first prime numbers for N large enough.
-;; Actual Miller deterministic test says to try all (prime?) numbers below 2(ln n)
-(def (prime?/miller (n : :integer) (as : :list))
+;; Return true if n passes the strong probable-prime test for every supplied base.
+(def (prime?/miller (n : :integer) (as : :list)) => :boolean
+  (check-argument (>= n 2) "2 or more" n)
   (if (even? n)
     (= n 2)
     (let* ((n-1 (- n 1))
@@ -225,19 +236,43 @@
       (not (ormap (cut witness-of-compositeness? <> n n-1 r d) as)))))
 
 ;; Is integer `n` a prime number? Use Rabin-Miller method to check, which is probabilistic.
-;; The number of extra checks determine how much heuristic assurance we have that the number is prime:
-;; each extra-check decreases the probability of false positive by 1/4,
-;; so 16 (the default) makes for 2**-64 chances of error.
+;; With t independent, uniformly random bases, a fixed odd composite passes
+;; with probability at most 4^(-t). The default 16 extra rounds contribute 2^(-32).
 (def (prime?/miller-rabin (n : :integer) (extra-checks : :fixnum := 16)) => :boolean
-  (let* ((n-1 (- n 1))
-         ((values d r) (factor-out-powers-of-2 n-1)))
-    ;; Each independent test reduces the probability of primality by 1/4
-    ;; By default we add a constant 4^16 = 2^64 error factor.
-    (let/cc return
+  (check-argument (>= n 2) "2 or more" n)
+  (check-argument (>= extra-checks 0) "nonnegative" extra-checks)
+  (let/cc return
+    (when (<= n 3) (return #t))
+    (when (even? n) (return #f))
+    (let* ((n-1 (- n 1))
+           ((values d r) (factor-out-powers-of-2 n-1)))
       (for (_ (in-range (+ extra-checks (ceiling-quotient (integer-length n) 4))))
         (let (a (+ 2 (random-integer (- n 3))))
           (when (witness-of-compositeness? a n n-1 r d) (return #f))))
       #t)))
+
+;; For odd composite n >= 3000, a prime divisor below (ln n)² is itself a
+;; Miller witness. Otherwise, Lamzouri–Li–Soundararajan, Theorem 1.1(2),
+;; gives a prime <= (ln n)² outside the proper subgroup containing the
+;; strong liars, using GRH for Dirichlet L-functions (arXiv:1309.3595).
+;; For k = integer-length(n), (ln n)² < (k ln 2)² < k²/2.
+;; Hence we can apply Miller with all primes p under that limit,
+;; which is a *whole lot* more tests than Miller-Rabin, but guaranteed true,
+;; rather than heuristically with high probability:
+(def (prime?/grh (n : :integer)) => :boolean
+  (check-argument (>= n 3000) "3000 or more" n)
+  (def n-1 (- n 1))
+  (defvalues (d r) (factor-out-powers-of-2 n-1))
+  (def (witness? a)
+    (witness-of-compositeness? a n n-1 r d))
+  (def k (integer-length n))
+  (def limit (min (- n 2) (quotient (* k k) 2)))
+  (let loop ((i 1))
+    (let (p (nth-prime i))
+      (cond
+       ((> p limit) #t)
+       ((witness? p) #f)
+       (else (loop (1+ i)))))))
 
 ;; Is natural integer `n` a prime number? Find out quickly.
 ;; https://en.wikipedia.org/wiki/Miller%E2%80%93Rabin_primality_test
@@ -256,11 +291,19 @@
      [3317044064679887385961981 :: (pm 2 3 5 7 11 13 17 19 23 29 31 37 41)]
      [+inf.0 :: prime?/miller-rabin])))
 
-(def (prime? (n : :integer)) => :boolean
+(def (prime? (n : :integer) (deterministic? : :boolean := #f)) => :boolean
   (cond
-   ((negative? n) (prime? (- n)))
+   ((negative? n) (prime? (- n) deterministic?))
    ((< n (sieve-end)) (sieve-prime? n))
+   ((even? n) #f)
    (else
-    (let (i (least-integer (lambda (i) (< n (car (vector-ref prime-lookup i))))
-                           0 (1- (vector-length prime-lookup))))
-      ((cdr (vector-ref prime-lookup i)) n)))))
+    (let* ((last (1- (vector-length prime-lookup)))
+           (i (least-integer (lambda (i) (< n (car (vector-ref prime-lookup i))))
+                           0 last)))
+      (if (and deterministic? (= i last))
+        (prime?/grh n)
+        ((cdr (vector-ref prime-lookup i)) n))))))
+
+;; Wheel construction calls prime?. The default wheel's factors must already
+;; be in the initial cache because the sieve skips multiples of these primes.
+(def wheel (compute-prime-wheel '(2 3 5 7)))

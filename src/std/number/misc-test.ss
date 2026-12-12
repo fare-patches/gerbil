@@ -53,6 +53,20 @@
          1 2 2 3 => 3
          1 2 -2 3 => 3))
 
+    (test-case "extrema, initial bounds and short-circuiting"
+      (def lo 3)
+      (def hi 3)
+      (xmin! lo 4 1)
+      (xmax! hi 2 5)
+      (check [lo hi] => [1 5])
+      (check (xmin/list []) => +inf.0)
+      (check (xmax/list []) => -inf.0)
+      (check (xmin/map abs '(-4 3) 2) => 2)
+      (check (xmax/map abs '(-4 3) 5) => 5)
+      ;; Both functions would raise on the last element if iteration continued.
+      (check (xmin/map - '(1 +inf.0 stop)) => -inf.0)
+      (check (xmax/map abs '(1 -inf.0 stop)) => +inf.0))
+
     (test-case "test increment! and its variants"
       (def n 0)
       (increment! n)
@@ -101,7 +115,10 @@
       (check (c 10) => 5)
       (check (c 0) => 15)
       (check (c) => 15)
-      (check (c) => 16))
+      (check (c) => 16)
+      (let (reserve (make-counter 10))
+        (check (reserve 1 2) => 10)
+        (check (reserve) => 13)))
 
     (test-case "integer-part, fractional-part"
       (defrule (check-parts (x i f) ...)
@@ -165,9 +182,25 @@
       (check (map (lambda (x) (list x (n-bits->n-u8 x))) '(0 1 2 7 8 9 16 21 63 100 1000)) =>
              '((0 0) (1 1) (2 1) (7 1) (8 1) (9 2) (16 2) (21 3) (63 8) (100 13) (1000 125))))
 
-    (test-case "n-bits->n-u8"
-      (check (map (lambda (x) (list x (n-bits->n-u8 x))) '(0 1 2 7 8 9 16 21 63 100 1000)) =>
-             '((0 0) (1 1) (2 1) (7 1) (8 1) (9 2) (16 2) (21 3) (63 8) (100 13) (1000 125))))
+    (test-case "signed byte lengths"
+      (check (map sint-length-in-u8 '(-129 -128 -1 0 1 127 128 32767 32768))
+             => '(2 1 1 0 1 1 2 2 3)))
+
+    (test-case "integer predicate boundaries"
+      (def (bounds pred? lo hi)
+        (check (map pred? [(1- lo) lo hi (1+ hi) 1.0 #f])
+               => '(#f #t #t #f #f #f)))
+      (bounds uint1? 0 1)
+      (for-each
+       (lambda (width unsigned? signed?)
+         (def limit (expt 2 (1- width)))
+         (bounds unsigned? 0 (1- (* 2 limit)))
+         (bounds signed? (- limit) (1- limit)))
+       '(8 16 32 64)
+       [uint8? uint16? uint32? uint64?]
+       [sint8? sint16? sint32? sint64?])
+      (check (map positive-integer? '(-1 0 1 1.0 #f)) => '(#f #f #t #f #f))
+      (check (map not-zero? '(-1 0 0.0 1/2)) => '(#t #f #f #t)))
 
     (test-case "uint-length-in-u8"
       (check (map (lambda (x) (list x (uint-length-in-u8 x))) '(0 42 127 128 255 256 65535 65536)) =>
@@ -207,7 +240,8 @@
     (test-case "least-integer"
       (check (least-integer (cut > <> 13.5) 0 20) => 14)
       (check (least-integer true 0 20) => 0)
-      (check (least-integer false 0 20) => 20))
+      (check (least-integer false 0 20) => 20)
+      (check (least-integer error 3 3) => 3))
 
     (test-case "divides?, bezout, invert-mod, div-mod, mult-mod"
       (defrule (checks (a b x y d) ...)
@@ -228,6 +262,17 @@
       (checks (0 0 1 0 0)
               (250 100 1 -2 50)
               (1984 2023 -415 407 1)))
+
+    (test-case "zero divisors and non-coprime modular division"
+      (check (divides? 0 0) => #t)
+      (check (divides? 0 1) => #f)
+      (let-values (((x y d) (bezout -12 0)))
+        (check d => 12)
+        (check (* -12 x) => d))
+      (check-exception (invert-mod 6 15) true)
+      (check (modulo (div-mod 12 6 15) 5) => 2)
+      (check-exception (div-mod 11 6 15) true)
+      (check-exception (expt-mod 6 -1 15) true))
 
     (test-case "mult-expt-mod, expt-mod"
       (defrule (checks (v a x e n) ...)

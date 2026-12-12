@@ -16,7 +16,7 @@ but at present you shouldn't assume one.
 
 ::: tip To use the bindings from this module:
 ```scheme
-(import :std/misc/prime)
+(import :std/number/prime)
 ```
 :::
 
@@ -26,10 +26,10 @@ primes => extensible-vector
 ```
 
 The variable `primes` is bound to an extensible vector of all the primes known so far
-to the algorithms in this module. `(evector-ref primes k)` is the kᵗʰ prime
+to the algorithms in this module. `(ExtensibleVector-ref primes k)` is the kᵗʰ prime
 in the usual mathematical notation `$p_k$`.
 
-As an exception, `(evector-ref primes 0)` is `0`,
+As an exception, `(ExtensibleVector-ref primes 0)` is `0`,
 even though `0` is not usually considered a prime number,
 which is unjust since it is the generator of a prime ideal;
 either way, it allows the “usual” prime numbers to be numbered from 1 as usual
@@ -37,13 +37,14 @@ either way, it allows the “usual” prime numbers to be numbered from 1 as usu
 
 ::: tip Examples:
 ```scheme
-> (evector->list primes) ;; initial value
+> (import :std/vector/extensible)
+> (ExtensibleVector->list primes) ;; initial value
 (0 2 3 5 7 11 13)
 
 > (factor 1234)
 (2 617)
 
-> (evector->list primes)
+> (ExtensibleVector->list primes)
 (0 2 3 5 7 11 13 17 19 23 29)
 ```
 :::
@@ -53,7 +54,7 @@ either way, it allows the “usual” prime numbers to be numbered from 1 as usu
 (compute-prime-wheel list-of-primes) => array-of-integers
 ```
 
-Given a list of primes, return a vector the size of which is
+Given a nonempty list of primes whose product fits in a fixnum, return a vector the size of which is
 the product `M` of those primes, that at index `I` contains
 the smallest positive increment `J` such that `I+J` is a unit modulo `M`.
 This makes it easier to skip over obvious composite numbers when looking for primes,
@@ -97,9 +98,10 @@ Compute the position of a `number` in the `wheel`. See `compute-prime-wheel`.
 
 ## wheel-next
 ```scheme
-(wheel-next wheel number position) => (values number position)
+(wheel-next wheel number [position]) => (values number position)
 ```
-Given a `number` at given `position` in the `wheel`, return the next `number`
+The optional `position` defaults to `(wheel-position wheel number)`.
+Given a `number` at that `position` in the `wheel`, return the next `number`
 that is not divisible by a factor of the wheel size, and its position in the wheel.
 
 ::: tip Examples:
@@ -115,7 +117,8 @@ that is not divisible by a factor of the wheel size, and its position in the whe
 (nth-prime n) => prime-number
 ```
 
-Given an integer `n`, return the `n`th prime number, starting with prime number `2` at index `1`.
+For a positive fixnum `n`, return the `n`th prime, starting with 2 at index 1.
+Index 0 returns the sentinel 0.
 
 ::: tip Examples:
 ```scheme
@@ -130,24 +133,31 @@ prime-sieve => ebits
 ```
 
 An extensible bitmap telling which numbers are prime below some fill-pointer.
-To save half the space, we only storing a bitmask for odd numbers.
+To save half the space, we only store a bitmask for odd numbers.
 We could further save space, by using a variant of the 2,3,5,7-wheel,
 from 50% to under 23% (48/210), but that would mean a much larger access factor constant.
+
+## double
+```scheme
+(double n) => integer
+```
+
+Return twice the exact integer `n`.
 
 ## sieve-end
 ```
 (sieve-end) => integer
 ```
 
-Returns an upper limit (excluded) below which the so-far-computed sieve of Erathostenes
-can tell whether a number is prime.
+Returns the first odd number whose bit has yet to be sieved.
+`(sieve-prime? n)` accepts every integer from zero up to this exclusive limit.
 
 ## sieve-prime?
 ```
 (sieve-prime? n) => bool
 ```
 
-Given a integer `n` between 0 (included) and `(sieve-end)` (excluded),
+Given an integer `n` between 0 (included) and `(sieve-end)` (excluded),
 return true if `n` is prime.
 
 ## prime?/sieve
@@ -156,7 +166,7 @@ return true if `n` is prime.
 ```
 
 Given a small integer `n`, is it a prime number?
-Answer using Erathostenes' sieve, extending the sieve as needed
+Answer using Eratosthenes' sieve, extending the sieve as needed
 to be larger than `(integer-sqrt n)`.
 
 ::: tip Examples:
@@ -173,19 +183,18 @@ to be larger than `(integer-sqrt n)`.
 (erathostenes-sieve n)
 ```
 
-Run the sieve of Erathostenes up to `n`,
+Run the sieve of Eratosthenes up to `n`,
 which can help easily factor numbers up to `n` squared.
 Doesn’t return a value, but will update various internal data structures.
 After running this function, `(sieve-end)` is guaranteed to be strictly larger than `n`.
 
 ::: tip Examples:
 ```scheme
-> (import :std/misc/evector :std/misc/prime)
-> (list (evector->list primes) (largest-sieve-prime) (values->list (ebits->bits prime-sieve)))
-((0 2 3 5 7 11 13) 13 (0 0 1 2 2 3 3 4 4 4 4) (110 8))
+> (sieve-end) ;; initially
+17
 > (erathostenes-sieve 100)
-> (list (evector->list primes) (largest-sieve-prime) (values->list (ebits->bits prime-sieve)))
-((0 2 3 5 7 11 13 17 19 23 29 31 37 41 43 47 53 59 61 67 71 73 79 83 89 97) 97 (0 0 1 2 2 3 3 4 4 4 4) (1427829207386990 51))
+> (list (largest-sieve-prime) (sieve-end))
+(97 101)
 ```
 :::
 
@@ -210,7 +219,7 @@ Return the next prime number `p` such that `p > n`
 (largest-sieve-prime) => prime
 ```
 
-Return the largest prime number found so far using the sieve of Erathostenes.
+Return the largest prime number found so far using the sieve of Eratosthenes.
 
 ::: tip Examples:
 ```scheme
@@ -218,28 +227,27 @@ Return the largest prime number found so far using the sieve of Erathostenes.
 13
 > (next-prime-above 19890604)
 19890631
-> (largest-sieve-prime) ;; based on using the sieve of Erathostenes
-4457
+> (largest-sieve-prime)
+13
 ```
 :::
 
-Note that we checked that 19890631 was a prime number, but we only ran the sieve up to 4457,
-so we don’t have (and didn’t need) a definitive list of prime numbers above 4457,
-which is the largest prime number found by the sieve of Erathostenes so far.
+Here `next-prime-above` tests candidates beyond the cached primes without extending the sieve.
 
 ## pi-function, pi-cache
 ```scheme
 (pi-function n) => count
-pi-cache => evector
+pi-cache => ExtensibleVector
 ```
 
-`(pi-function n)` is the number of positive prime integers no greater than `n`.
+For a nonnegative fixnum `n`, `(pi-function n)` counts the primes no greater than `n`.
 `pi-cache` is an extensible vector that caches the results of `pi-function`.
-Note that this is a naive implementation using the sieve of Erathostenes.
+Note that this is a naive implementation using the sieve of Eratosthenes.
 
 ::: tip Examples:
 ```scheme
-> (evector->list pi-cache)
+> (import :std/vector/extensible)
+> (ExtensibleVector->list pi-cache)
 (0 0 1 2 2 3 3 4 4 4 4)
 > (pi-function 100)
 25
@@ -258,7 +266,7 @@ each repeated as many times as it divides `n`.
 ```scheme
 > (factor 625)
 (5 5 5 5)
-> (import :std/misc/func)
+> (import :std/func)
 > (equal? (factor 808017424794512875886459904961710757005754368000000000)
           [(repeat 2 46)... (repeat 3 20)... (repeat 5 9)...
            (repeat 7 6)... (repeat 11 2)... (repeat 13 3)...
@@ -283,26 +291,49 @@ return true if `a` is a witness of `n` being composite according to the Miller t
 (prime?/miller n as)
 ```
 
-Is integer `n` a prime number?
-Use Miller method to check, with a list of candidate witnesses `as`.
+For an integer `n >= 2`, test whether `n` passes the strong probable-prime
+test for every base in the list `as`. An insufficient set of bases can
+miss a composite number.
 
 ## prime?/miller-rabin
 ```scheme
 (prime?/miller-rabin n (extra-checks 16))
 ```
 
-Is integer `n` a prime number? Use Rabin-Miller method to check, which is probabilistic.
-The number of extra checks determine how much heuristic assurance we have that the number is prime:
-each extra-check decreases the probability of false positive by 1/4,
-so 16 (the default) makes for 2**-64 chances of error.
+For odd `n > 3`, the test draws `ceiling(integer-length(n) / 4) + extra-checks`
+random bases. With independent, uniformly chosen bases, a fixed odd composite
+passes all `t` rounds with probability at most `4^(-t)`. The default 16 extra
+rounds multiply the error bound by `2^(-32)`. Requires `n >= 2` and
+nonnegative `extra-checks`.
+
+## prime?/grh
+```scheme
+(prime?/grh n) => bool
+```
+
+For an integer `n >= 3000`, run the Miller test with all prime bases
+up to `min(n - 2, floor(k² / 2))`, where `k` is the bit length of `n`.
+The guarantee that these bases detect every composite assumes the
+generalized Riemann hypothesis (GRH).
+
+## prime-lookup
+```scheme
+prime-lookup => vector
+```
+
+The dispatch table used by `prime?`. Each pair contains an exclusive
+upper bound and a test procedure. The last bound is `+inf.0`.
 
 ## prime?
 ```scheme
-(prime? n)
+(prime? n (deterministic? #f))
 ```
 
-Is integer `n` a prime number? Use Rabin-Miller method to check for large enough `n`,
-or faster methods when `n` is small enough.
+Tests the primality of the absolute value of `n`. Below
+`3317044064679887385961981`, the result is deterministic in either mode.
+At or above that cutoff, odd inputs use randomized Miller–Rabin by default.
+Pass `#t` to use `prime?/grh` for these inputs. This can
+require many more modular exponentiations for a large prime.
 
 ::: tip Examples:
 ```scheme

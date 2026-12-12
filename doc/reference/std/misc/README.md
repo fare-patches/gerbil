@@ -38,6 +38,6 @@ We can conceptually (and roughly) organize them in related group of modules:
   - [:std/misc/shared](shared.md)
 - Assorted Utilities:
   - [:std/misc/func](func.md)
-  - [:std/misc/number](number.md)
+  - [:std/number/misc](../number/misc.md)
   - [:std/misc/shuffle](shuffle.md)
   - [:std/misc/uuid](uuid.md)
