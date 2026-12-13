@@ -1,48 +1,81 @@
 # Insertion-ordered hash tables
 
-Import `:std/hash/ordered`. `(new-ordered-hash-table)` creates an empty
-table with its own `equal?` index. To choose the comparison or hash
-implementation, pass an empty mutable hash table. For example,
-`(new-ordered-hash-table (make-hash-table-eq))` compares keys by identity.
+```scheme
+(import :std/hash/ordered)
+```
 
-A nonempty index raises `ContractViolation` and remains unchanged.
-On success, the ordered table takes exclusive ownership of the supplied
-index. Do not access or reuse it afterward. The index must accept the
-table's internal entry objects as values. Weak hash tables are unsupported.
-The linked list keeps every key and value alive while its entry is linked.
-Both `hash-new` and `hash-copy` obtain independent indexes through
-`HashTable-new`.
+An ordered table implements `HashTable` and `Iterable`. Both `hash-for-each`
+and iteration visit bindings in insertion order. Replacing a value preserves
+the position and original key object. Deleting and reinserting appends.
 
-All runtime `HashTable` operations work on the result. `hash-for-each`
-visits entries in insertion order. Replacing or reading a key preserves
-its position and original key object. Deleting and reinserting appends.
-`hash-copy` gives an independent shallow copy in the same order.
-`hash-new` returns an empty ordered table with the same index policy.
+## new-ordered-hash-table
 
-With `:std/iter`, `(for/collect (entry ht) entry)` collects key-value pairs
-in insertion order. Use `in-hash-keys` or `in-hash-values` to iterate over
-just the keys or values.
+```scheme
+(new-ordered-hash-table (index : HashTable := (make-hash-table)))
+  => OrderedHashTable
+```
 
-## Collecting entries in insertion order
+Create an empty table. Each call without an argument creates a fresh
+`equal?` index. A nonempty index raises `ContractViolation` without mutation.
+On success the table takes exclusive ownership of the supplied mutable
+index. Do not reuse it. The index must accept internal entry objects as
+values. Weak tables are unsupported because the list retains all bindings.
 
-`ordered-hash->list` is an alias for `doubly-linked->list`. On an ordered
-table, the `to-list` method builds a fresh `(key . value)` pair from each
-entry's two fields. Mutating a returned pair leaves the entry unchanged.
-`(ordered-hash-keys ht)` and `(ordered-hash-values ht)` collect just the
-keys or values without allocating pairs for the entries. All three walk
-the links backwards and prepend each result in one linear pass.
+```scheme
+(def ht (new-ordered-hash-table (make-hash-table-eq)))
+(hash-put! ht 'b 1)
+(hash-put! ht 'a 2)
+(hash-put! ht 'b 3)
+(ordered-hash->list ht) ;; => ((b . 3) (a . 2))
+```
 
-## Node handles
+`hash-new` and `hash-copy` create independent indexes via `HashTable-new`.
+The copy is shallow and preserves order. With a conventional index, lookup,
+insertion and removal take expected constant time.
 
-Import `:std/struct/doubly-linked-list` for the `DoublyLinked` operations.
-The table itself is the head sentinel. Each indexed entry holds its key,
-value and two links. Reading a node through the interface returns a fresh
-`(key . value)` pair. Unlinking it also removes its key. Use table operations
-for insertion so the index stays in sync with the ring.
+## OrderedHashTable?
 
-With a conventional hash index, insertion, removal and checked membership
-take expected constant time. Membership checks compare the indexed entry
-by identity, so deleting and reinserting a key leaves the old handle invalid.
+```scheme
+(OrderedHashTable? obj) => :boolean
+```
 
-Traversal takes linear time. Use external synchronization and avoid
-structural changes from callbacks, except deleting the current entry.
+Test for a concrete ordered table. The interface wrappers returned by
+`hash-new` and `hash-copy` support the operations below but do not satisfy
+this concrete type predicate.
+
+## ordered-hash->list
+
+```scheme
+(ordered-hash->list (ht : DoublyLinkedSequence)) => :list
+```
+
+Alias for `doubly-linked->list`. The ordered table method returns fresh
+`(key . value)` pairs in insertion order. Mutating a pair leaves its binding
+unchanged. The conversion takes one linear pass.
+
+## ordered-hash-keys and ordered-hash-values
+
+```scheme
+(ordered-hash-keys (ht : DoublyLinkedSequence)) => :list
+(ordered-hash-values (ht : DoublyLinkedSequence)) => :list
+```
+
+Collect the keys or values of an ordered table in insertion order in O(n)
+without allocating association pairs.
+
+```scheme
+(ordered-hash-keys ht)   ;; => (b a)
+(ordered-hash-values ht) ;; => (3 2)
+```
+
+## Iteration and node handles
+
+With `:std/iter`, use `(for/collect (entry ht) entry)`, `in-hash-keys` or
+`in-hash-values`. During `hash-for-each` a callback may delete the current
+entry. Avoid other structural changes and synchronize concurrent access.
+
+Import [the list module](../struct/doubly-linked-list.md) for
+`DoublyLinkedSequence` operations. The table is the sentinel. Reading a
+node returns a fresh pair. Unlinking also removes its key. Membership
+checks use indexed entry identity, so stale and foreign handles raise
+`ContractViolation` even when a matching key exists.
