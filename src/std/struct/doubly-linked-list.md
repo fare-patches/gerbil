@@ -9,6 +9,10 @@ last elements. The head follows the last element and precedes the first.
 `(doubly-linked-append! xs value)` or `(doubly-linked-prepend! xs value)`.
 Both return a live node handle. Values may include `#f`.
 
+`(doubly-linked->list xs)` calls the `DoublyLinked` method `to-list`.
+It returns a fresh list in forward traversal order, including any stored
+`#!eof` value. It follows previous links and prepends in one linear pass.
+
 With `:std/iter`, `(for/collect (value xs) value)` collects the values
 from first to last without consuming the list. Leave the links intact
 during iteration. As with other Gerbil iterators, `#!eof` ends iteration.

@@ -4,6 +4,7 @@
         DoublyLinkedList DoublyLinkedList? new-doubly-linked-list
         DoublyLinkedNode DoublyLinkedNode? DoublyLinkedBox DoublyLinkedBox?
         unsafe-doubly-linked-insert-before!
+        doubly-linked->list
         doubly-linked-append! doubly-linked-prepend!
         doubly-linked-transfer! unsafe-doubly-linked-transfer!
         doubly-linked-concatenate! doubly-linked-splice!
@@ -16,12 +17,15 @@
 
 (interface DoublyLinked
   (head)
+  (to-list) => :list
   (first)
   (last)
   (next (node : DoublyLinkedNode))
   (previous (node : DoublyLinkedNode))
   (value (node : DoublyLinkedNode))
   (unlink! (node : DoublyLinkedNode)) => :void)
+
+(def doubly-linked->list DoublyLinked-to-list)
 
 (def (new-doubly-linked-list)
   => DoublyLinkedList
@@ -127,6 +131,7 @@
 
 (implement DoublyLinked DoublyLinkedList
   (head (lambda (xs) xs))
+  (to-list (lambda (xs) (doubly-linked-nodes->list xs DoublyLinkedBox-value)))
   (first (lambda ((xs : DoublyLinkedList)) (DoublyLinkedNode-next xs)))
   (last (lambda ((xs : DoublyLinkedList)) (DoublyLinkedNode-prev xs)))
   (next (lambda ((xs : DoublyLinkedList) n) (check-member xs n) (DoublyLinkedNode-next n)))

@@ -1,7 +1,9 @@
 ;;; -*- Gerbil -*-
 (import :std/error :std/interface :std/iter/interface :std/iter/iterators
-        :std/struct/doubly-linked-list)
-(export OrderedHashTable? new-ordered-hash-table)
+        :std/struct/doubly-linked-list
+        (only-in :std/struct/doubly-linked doubly-linked-nodes->list))
+(export OrderedHashTable? new-ordered-hash-table
+        ordered-hash->list ordered-hash-keys ordered-hash-values)
 
 (defstruct (OrderedHashTable DoublyLinkedList) ((index : HashTable)) final: #t)
 (defstruct (OrderedHashEntry DoublyLinkedBox) ((key : :t)) final: #t)
@@ -79,8 +81,32 @@
                (eq? node (hash-get ht.index (OrderedHashEntry-key node))))
     (raise-contract-violation DoublyLinked "Expected an entry in this table")))
 
+(def (entry-pair (entry : OrderedHashEntry))
+  (cons entry.key entry.value))
+
+;; The head is the concrete table even for hash-copy and hash-new wrappers.
+(def (collect-entries (ht : DoublyLinked) (project : :procedure))
+  => :list
+  (let (head (ht.head))
+    (unless (OrderedHashTable? head)
+      (raise-contract-violation OrderedHashTable "Expected an ordered hash table"))
+    (doubly-linked-nodes->list head project)))
+
+(def (ordered-hash->list (ht : DoublyLinked))
+  => :list
+  (collect-entries ht entry-pair))
+
+(def (ordered-hash-keys (ht : DoublyLinked))
+  => :list
+  (collect-entries ht OrderedHashEntry-key))
+
+(def (ordered-hash-values (ht : DoublyLinked))
+  => :list
+  (collect-entries ht unsafe-doubly-linked-value))
+
 (implement DoublyLinked OrderedHashTable
   (head (lambda (ht) ht))
+  (to-list (lambda (ht) (doubly-linked-nodes->list ht entry-pair)))
   (first (lambda ((ht : OrderedHashTable)) ht.next))
   (last (lambda ((ht : OrderedHashTable)) ht.prev))
   (next (lambda (ht n)
@@ -91,7 +117,7 @@
               (unsafe-doubly-linked-previous n)))
   (value (lambda (ht n)
            (check-entry ht n)
-           (using (entry n :- OrderedHashEntry) (cons entry.key entry.value))))
+           (entry-pair n)))
   (unlink! (lambda (ht n)
              (check-entry ht n)
              (remove-entry! ht n))))

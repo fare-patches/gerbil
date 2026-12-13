@@ -23,12 +23,17 @@ With `:std/iter`, `(for/collect (entry ht) entry)` collects key-value pairs
 in insertion order. Use `in-hash-keys` or `in-hash-values` to iterate over
 just the keys or values.
 
-Gerbil's generic `hash->list`, `hash->plist`, `hash-keys` and `hash-values`
-prepend each result, so they return entries in reverse insertion order.
+## Collecting entries in insertion order
+
+`(ordered-hash->list ht)` returns a list of fresh key-value pairs.
+`(ordered-hash-keys ht)` and `(ordered-hash-values ht)` collect just the
+keys or values without allocating pairs for the entries. All three walk
+the links backwards and prepend each result in one linear pass.
 
 ## Node handles
 
 Import `:std/struct/doubly-linked-list` for the `DoublyLinked` operations.
+`(doubly-linked->list ht)` gives the same result as `(ordered-hash->list ht)`.
 The table itself is the head sentinel. Each indexed entry holds its key,
 value and two links. Reading a node through the interface returns a fresh
 `(key . value)` pair. Unlinking it also removes its key. Use table operations

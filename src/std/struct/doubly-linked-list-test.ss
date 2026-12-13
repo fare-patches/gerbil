@@ -6,11 +6,12 @@
   (test-suite "doubly linked lists"
     (test-case "iteration follows the list without consuming it"
       (def xs (new-doubly-linked-list))
+      (check (doubly-linked->list xs) => [])
       (check (for/collect (x xs) x) => [])
       (doubly-linked-append! xs #f)
       (doubly-linked-append! xs 'b)
       (check (for/collect (x xs) x) => '(#f b))
-      (check (for/collect (x xs) x) => '(#f b)))
+      (check (doubly-linked->list xs) => '(#f b)))
 
     (test-case "unlink interior and end nodes by handle"
       (def xs (new-doubly-linked-list))

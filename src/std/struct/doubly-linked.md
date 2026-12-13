@@ -16,3 +16,8 @@ as lists must ensure each resulting list has exactly one head.
 `unsafe-doubly-linked-unlink!` detaches a node into a singleton ring.
 `unsafe-doubly-linked-insert-before!` takes a position and a detached
 node and inserts the node immediately before the position.
+
+`(doubly-linked-nodes->list head project)` treats the given node as a
+sentinel. It visits the other nodes backwards, calling `project` once per
+node and prepending each result. The returned list starts with the
+projection of the head's successor. Leave the links intact during the walk.

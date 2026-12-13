@@ -6,6 +6,8 @@
     (test-case "iteration follows insertion order after reinsertion"
       (def ht (new-ordered-hash-table))
       (check (for/collect (e ht) e) => [])
+      (check (ordered-hash->list ht) => [])
+      (check (ordered-hash-keys (new-doubly-linked-list)) =>! ContractViolation?)
       (hash-put! ht 'a 1)
       (hash-put! ht 'b 2)
       (hash-put! ht 'c 3)
@@ -13,6 +15,10 @@
       (hash-put! ht 'a 4)
       (for-each
        (lambda (h)
+         (check (doubly-linked->list h) => '((b . 2) (c . 3) (a . 4)))
+         (check (ordered-hash->list h) => (doubly-linked->list h))
+         (check (ordered-hash-keys h) => '(b c a))
+         (check (ordered-hash-values h) => '(2 3 4))
          (check (for/collect (e h) e) => '((b . 2) (c . 3) (a . 4)))
          (check (for/collect (k (in-hash-keys h)) k) => '(b c a))
          (check (for/collect (v (in-hash-values h)) v) => '(2 3 4)))

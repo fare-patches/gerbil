@@ -1,6 +1,6 @@
 ;;; -*- Gerbil -*-
 (export DoublyLinkedNode DoublyLinkedNode? DoublyLinkedNode-next DoublyLinkedNode-prev
-        doubly-linked-swap-predecessors!
+        doubly-linked-swap-predecessors! doubly-linked-nodes->list
         unsafe-doubly-linked-insert-before! unsafe-doubly-linked-unlink!)
 
 (deftype @DoublyLinkedNode DoublyLinkedNode)
@@ -28,3 +28,13 @@
     (link! left b)
     (link! right a)
     (void)))
+
+;; Follow raw links from a known head. Checking membership at every step
+;; would make conversion quadratic on a plain list.
+(def (doubly-linked-nodes->list (head : DoublyLinkedNode) (project : :procedure))
+  => :list
+  (let loop ((node head.prev) (result [] :- :list))
+    => :list
+    (if (eq? node head)
+      result
+      (loop (DoublyLinkedNode-prev node) (cons (project node) result)))))
