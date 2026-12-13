@@ -92,9 +92,7 @@
       (raise-contract-violation OrderedHashTable "Expected an ordered hash table"))
     (doubly-linked-nodes->list head project)))
 
-(def (ordered-hash->list (ht : DoublyLinked))
-  => :list
-  (collect-entries ht entry-pair))
+(def ordered-hash->list doubly-linked->list)
 
 (def (ordered-hash-keys (ht : DoublyLinked))
   => :list

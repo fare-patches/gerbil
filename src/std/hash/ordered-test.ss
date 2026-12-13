@@ -16,7 +16,12 @@
       (for-each
        (lambda (h)
          (check (doubly-linked->list h) => '((b . 2) (c . 3) (a . 4)))
-         (check (ordered-hash->list h) => (doubly-linked->list h))
+         (let (pairs (ordered-hash->list h))
+           (check pairs => '((b . 2) (c . 3) (a . 4)))
+           (set-car! (car pairs) 'changed)
+           (set-cdr! (car pairs) 99)
+           (check (hash-ref h 'b) => 2)
+           (check (ordered-hash->list h) => '((b . 2) (c . 3) (a . 4))))
          (check (ordered-hash-keys h) => '(b c a))
          (check (ordered-hash-values h) => '(2 3 4))
          (check (for/collect (e h) e) => '((b . 2) (c . 3) (a . 4)))

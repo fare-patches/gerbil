@@ -25,7 +25,9 @@ just the keys or values.
 
 ## Collecting entries in insertion order
 
-`(ordered-hash->list ht)` returns a list of fresh key-value pairs.
+`ordered-hash->list` is an alias for `doubly-linked->list`. On an ordered
+table, the `to-list` method builds a fresh `(key . value)` pair from each
+entry's two fields. Mutating a returned pair leaves the entry unchanged.
 `(ordered-hash-keys ht)` and `(ordered-hash-values ht)` collect just the
 keys or values without allocating pairs for the entries. All three walk
 the links backwards and prepend each result in one linear pass.
@@ -33,7 +35,6 @@ the links backwards and prepend each result in one linear pass.
 ## Node handles
 
 Import `:std/struct/doubly-linked-list` for the `DoublyLinked` operations.
-`(doubly-linked->list ht)` gives the same result as `(ordered-hash->list ht)`.
 The table itself is the head sentinel. Each indexed entry holds its key,
 value and two links. Reading a node through the interface returns a fresh
 `(key . value)` pair. Unlinking it also removes its key. Use table operations
