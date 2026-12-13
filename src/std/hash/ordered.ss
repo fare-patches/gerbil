@@ -2,7 +2,7 @@
 (import :std/error :std/interface :std/iter/interface :std/iter/iterators
         :std/struct/doubly-linked-list
         (only-in :std/struct/doubly-linked doubly-linked-nodes->list))
-(export OrderedHashTable? new-ordered-hash-table
+(export OrderedHashTable? new-ordered-hash-table list->ordered-hash-table
         ordered-hash->list ordered-hash-keys ordered-hash-values)
 
 (defstruct (OrderedHashTable DoublyLinkedList) ((index : HashTable))
@@ -20,6 +20,13 @@
   (unless (zero? (hash-length index))
     (raise-contract-violation new-ordered-hash-table "Expected an empty hash table as index"))
   (make-OrderedHashTable index))
+
+(def (list->ordered-hash-table (entries : :list)
+                               index: (index : HashTable := (make-hash-table)))
+  => OrderedHashTable
+  (let (ht (new-ordered-hash-table index))
+    (list->hash-table! entries (HashTable ht))
+    ht))
 
 (def (lookup (ht : OrderedHashTable) key default)
   (cond ((hash-get ht.index key) => unsafe-doubly-linked-value)
@@ -102,10 +109,8 @@
   (collect-entries ht unsafe-doubly-linked-value))
 
 (implement DoublyLinkedSequence OrderedHashTable
-  (head (lambda (ht) ht))
+  ;; Inherit head, first and last. Indexed membership and removal differ.
   (to-list (lambda (ht) (doubly-linked-nodes->list ht.next entry-pair ht)))
-  (first (lambda ((ht : OrderedHashTable)) ht.next))
-  (last (lambda ((ht : OrderedHashTable)) ht.prev))
   (next (lambda (ht n)
           (unless (eq? ht n) (check-entry ht n))
           (unsafe-doubly-linked-next n)))

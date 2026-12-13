@@ -3,6 +3,27 @@
 
 (def ordered-test
   (test-suite "ordered hash tables"
+    (test-case "alist insertion preserves first position and last value"
+      (def ht (list->ordered-hash-table '((b . 1) (a . 2) (b . 3))))
+      (check (OrderedHashTable? ht) => #t)
+      (check (ordered-hash->list ht) => '((b . 3) (a . 2)))
+      (list->hash-table! '((a . 4) (c . 5)) (HashTable ht))
+      (check (ordered-hash->list ht) => '((b . 3) (a . 4) (c . 5)))
+      (check (ordered-hash->list (list->ordered-hash-table [])) => [])
+      (check (ordered-hash->list
+              (list->ordered-hash-table (ordered-hash->list ht)))
+             => (ordered-hash->list ht)))
+
+    (test-case "alist construction honors the supplied index"
+      (def a (list 1))
+      (def b (list 1))
+      (def entries [(cons a 1) (cons b 2)])
+      (def ht (list->ordered-hash-table entries index: (make-hash-table-eq)))
+      (check (hash-length (list->ordered-hash-table entries)) => 1)
+      (check (hash-length ht) => 2)
+      (check (hash-ref ht a) => 1)
+      (check (hash-ref ht b) => 2))
+
     (test-case "iteration follows insertion order after reinsertion"
       (def ht (new-ordered-hash-table))
       (check (for/collect (e ht) e) => [])

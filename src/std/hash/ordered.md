@@ -4,9 +4,10 @@
 (import :std/hash/ordered)
 ```
 
-An ordered table implements `HashTable` and `Iterable`. Both `hash-for-each`
-and iteration visit bindings in insertion order. Replacing a value preserves
-the position and original key object. Deleting and reinserting appends.
+An `OrderedHashTable` implements `HashTable`, `Iterable` and
+`DoublyLinkedSequence`. Both `hash-for-each` and iteration visit bindings
+in insertion order. Replacing a value preserves the position and original
+key object. Deleting and reinserting appends.
 
 ## new-ordered-hash-table
 
@@ -33,6 +34,35 @@ values. Weak tables are unsupported because the list retains all bindings.
 The copy is shallow and preserves order. With a conventional index, lookup,
 insertion and removal take expected constant time.
 
+## list->ordered-hash-table
+
+```scheme
+(list->ordered-hash-table (entries : :list)
+                          index: (index : HashTable := (make-hash-table)))
+  => OrderedHashTable
+```
+
+Insert the `(key . value)` pairs of an association list from left to right.
+The first occurrence of a key determines its position and the last supplies
+its value. The optional empty index has the same ownership requirements
+as for `new-ordered-hash-table`. Pass `(make-hash-table-eq)` or
+`(make-hash-table-eqv)` to select `eq?` or `eqv?` comparison.
+
+```scheme
+(def t (list->ordered-hash-table '((b . 1) (a . 2) (b . 3))
+                                 index: (make-hash-table-eq)))
+(ordered-hash->list t) ;; => ((b . 3) (a . 2))
+```
+
+To add bindings to an existing table, pass its interface wrapper to the
+runtime's `list->hash-table!`. Updates take effect as each pair is read.
+
+```scheme
+(import (only-in :gerbil/runtime/hash HashTable))
+(list->hash-table! '((a . 4) (c . 5)) (HashTable t))
+(ordered-hash->list t) ;; => ((b . 3) (a . 4) (c . 5))
+```
+
 ## OrderedHashTable?
 
 ```scheme
@@ -49,9 +79,11 @@ this concrete type predicate.
 (ordered-hash->list (ht : DoublyLinkedSequence)) => :list
 ```
 
-Alias for `doubly-linked->list`. The ordered table method returns fresh
-`(key . value)` pairs in insertion order. Mutating a pair leaves its binding
-unchanged. The conversion takes one linear pass.
+Both `ordered-hash->list` and `doubly-linked->list` call the sequence's
+`to-list` method. A plain list collects the values in its boxes. An ordered
+table constructs a fresh `(key . value)` pair from each entry's two fields
+and returns the pairs in insertion order. Mutating a returned pair leaves
+the binding unchanged. The conversion takes one linear pass.
 
 ## ordered-hash-keys and ordered-hash-values
 
@@ -60,8 +92,7 @@ unchanged. The conversion takes one linear pass.
 (ordered-hash-values (ht : DoublyLinkedSequence)) => :list
 ```
 
-Collect the keys or values of an ordered table in insertion order in O(n)
-without allocating association pairs.
+Collect the keys or values of an ordered table in insertion order in O(n).
 
 ```scheme
 (ordered-hash-keys ht)   ;; => (b a)
