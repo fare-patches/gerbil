@@ -1,10 +1,15 @@
 ;;; -*- Gerbil -*-
+(import :std/error)
 (export DoublyLinkedNode DoublyLinkedNode? DoublyLinkedNode-next DoublyLinkedNode-prev
         doubly-linked-swap-predecessors! doubly-linked-nodes->list
         unsafe-doubly-linked-insert-before! unsafe-doubly-linked-unlink!)
 
 (deftype @DoublyLinkedNode DoublyLinkedNode)
-(defstruct DoublyLinkedNode ((prev :- @DoublyLinkedNode) (next :- @DoublyLinkedNode)))
+(defstruct DoublyLinkedNode ((prev :- @DoublyLinkedNode) (next :- @DoublyLinkedNode))
+  constructor: :init!)
+
+(defmethod {:init! DoublyLinkedNode}
+  (lambda (self) (struct-instance-init! self self self)))
 
 (def (link! left right)
   (DoublyLinkedNode-next-set! left right)
@@ -29,12 +34,16 @@
     (link! right a)
     (void)))
 
-;; Follow raw links from a known head. Checking membership at every step
-;; would make conversion quadratic on a plain list.
-(def (doubly-linked-nodes->list (head : DoublyLinkedNode) (project : :procedure))
+(def (doubly-linked-nodes->list (start : DoublyLinkedNode) (project : :procedure)
+                               (end :? DoublyLinkedNode := #f))
   => :list
-  (let loop ((node head.prev) (result [] :- :list))
-    => :list
-    (if (eq? node head)
-      result
-      (loop (DoublyLinkedNode-prev node) (cons (project node) result)))))
+  ;; An omitted end means one full turn. Equal explicit bounds are empty.
+  (if (eq? start end)
+    []
+    (let loop ((node (DoublyLinkedNode-prev (or end start))) (result [] :- :list))
+      => :list
+      (when (eq? node end)
+        (raise-contract-violation doubly-linked-nodes->list
+          "Range endpoints belong to different rings"))
+      (let (out (cons (project node) result))
+        (if (eq? node start) out (loop (DoublyLinkedNode-prev node) out))))))

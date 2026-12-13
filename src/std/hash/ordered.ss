@@ -5,22 +5,21 @@
 (export OrderedHashTable? new-ordered-hash-table
         ordered-hash->list ordered-hash-keys ordered-hash-values)
 
-(defstruct (OrderedHashTable DoublyLinkedList) ((index : HashTable)) final: #t)
-(defstruct (OrderedHashEntry DoublyLinkedBox) ((key : :t)) final: #t)
+(defstruct (OrderedHashTable DoublyLinkedList) ((index : HashTable))
+  constructor: :init! final: #t)
+(defmethod {:init! OrderedHashTable}
+  (lambda (self index) (struct-instance-init! self self self index)))
 
-(def (new-table (index : HashTable))
+(defstruct (OrderedHashEntry DoublyLinkedBox) ((key : :t))
+  constructor: :init! final: #t)
+(defmethod {:init! OrderedHashEntry}
+  (lambda (self key value) (struct-instance-init! self self self value key)))
+
+(def (new-ordered-hash-table (index : HashTable := (make-hash-table)))
   => OrderedHashTable
   (unless (zero? (hash-length index))
     (raise-contract-violation new-ordered-hash-table "Expected an empty hash table as index"))
-  (let (ht (make-OrderedHashTable #f #f index))
-    (using (ht :- OrderedHashTable)
-      (set! ht.prev ht)
-      (set! ht.next ht))
-    ht))
-
-(def* new-ordered-hash-table
-  (() => OrderedHashTable (new-table (make-hash-table)))
-  (((index : HashTable)) => OrderedHashTable (new-table index)))
+  (make-OrderedHashTable index))
 
 (def (lookup (ht : OrderedHashTable) key default)
   (cond ((hash-get ht.index key) => unsafe-doubly-linked-value)
@@ -29,9 +28,9 @@
 (def (put! (ht : OrderedHashTable) key value)
   (cond
    ((hash-get ht.index key)
-    => (lambda (n) (using (n :- OrderedHashEntry) (set! n.value value))))
+    => (lambda ((n :- OrderedHashEntry)) (set! n.value value)))
    (else
-    (let (entry (make-OrderedHashEntry #f #f value key))
+    (let (entry (make-OrderedHashEntry key value))
       (hash-put! ht.index key entry)
       (unsafe-doubly-linked-insert-before! ht entry)))))
 
@@ -50,7 +49,7 @@
 
 (def (fresh (ht : OrderedHashTable) hint)
   => HashTable
-  (HashTable (new-table (HashTable-new ht.index hint))))
+  (HashTable (new-ordered-hash-table (HashTable-new ht.index hint))))
 
 (implement HashTable OrderedHashTable
   (ref lookup)
@@ -79,32 +78,32 @@
 (def (check-entry (ht : OrderedHashTable) node)
   (unless (and (OrderedHashEntry? node)
                (eq? node (hash-get ht.index (OrderedHashEntry-key node))))
-    (raise-contract-violation DoublyLinked "Expected an entry in this table")))
+    (raise-contract-violation DoublyLinkedSequence "Expected an entry in this table")))
 
 (def (entry-pair (entry : OrderedHashEntry))
   (cons entry.key entry.value))
 
 ;; The head is the concrete table even for hash-copy and hash-new wrappers.
-(def (collect-entries (ht : DoublyLinked) (project : :procedure))
+(def (collect-entries (ht : DoublyLinkedSequence) (project : :procedure))
   => :list
   (let (head (ht.head))
     (unless (OrderedHashTable? head)
       (raise-contract-violation OrderedHashTable "Expected an ordered hash table"))
-    (doubly-linked-nodes->list head project)))
+    (doubly-linked-nodes->list (unsafe-doubly-linked-next head) project head)))
 
 (def ordered-hash->list doubly-linked->list)
 
-(def (ordered-hash-keys (ht : DoublyLinked))
+(def (ordered-hash-keys (ht : DoublyLinkedSequence))
   => :list
   (collect-entries ht OrderedHashEntry-key))
 
-(def (ordered-hash-values (ht : DoublyLinked))
+(def (ordered-hash-values (ht : DoublyLinkedSequence))
   => :list
   (collect-entries ht unsafe-doubly-linked-value))
 
-(implement DoublyLinked OrderedHashTable
+(implement DoublyLinkedSequence OrderedHashTable
   (head (lambda (ht) ht))
-  (to-list (lambda (ht) (doubly-linked-nodes->list ht entry-pair)))
+  (to-list (lambda (ht) (doubly-linked-nodes->list ht.next entry-pair ht)))
   (first (lambda ((ht : OrderedHashTable)) ht.next))
   (last (lambda ((ht : OrderedHashTable)) ht.prev))
   (next (lambda (ht n)

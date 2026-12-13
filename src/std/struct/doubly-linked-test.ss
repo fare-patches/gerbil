@@ -1,0 +1,35 @@
+(import :std/error :std/test :std/struct/doubly-linked)
+(export doubly-linked-test)
+
+(def doubly-linked-test
+  (test-suite "doubly linked nodes"
+    (test-case "singleton and self-swap"
+      (def a (DoublyLinkedNode))
+      (doubly-linked-swap-predecessors! a a)
+      (check (eq? a (DoublyLinkedNode-next a)) => #t)
+      (check (eq? a (DoublyLinkedNode-prev a)) => #t)
+      (check (doubly-linked-nodes->list a DoublyLinkedNode?) => [#t]))
+    (test-case "swapping joins two rings and repeating it splits them"
+      (def a (DoublyLinkedNode))
+      (def b (DoublyLinkedNode))
+      (doubly-linked-swap-predecessors! a b)
+      (check (eq? (DoublyLinkedNode-next a) b) => #t)
+      (check (eq? (DoublyLinkedNode-prev b) a) => #t)
+      (doubly-linked-swap-predecessors! a b)
+      (check (eq? (DoublyLinkedNode-prev a) a) => #t)
+      (check (eq? (DoublyLinkedNode-next b) b) => #t))
+    (test-case "a full turn, empty range and range across the original start"
+      (def a (DoublyLinkedNode))
+      (def b (DoublyLinkedNode))
+      (def c (DoublyLinkedNode))
+      (def (name n) (cond ((eq? n a) 'a) ((eq? n b) 'b) (else 'c)))
+      (unsafe-doubly-linked-insert-before! a b)
+      (unsafe-doubly-linked-insert-before! a c)
+      (check (doubly-linked-nodes->list b name) => '(b c a))
+      (check (doubly-linked-nodes->list b name b) => [])
+      (check (doubly-linked-nodes->list c name b) => '(c a))
+      (check (doubly-linked-nodes->list a name b) => '(a))
+      (unsafe-doubly-linked-unlink! b)
+      (check (doubly-linked-nodes->list a name) => '(a c))
+      (check (doubly-linked-nodes->list a name b) =>! ContractViolation?)
+      (check (doubly-linked-nodes->list b name) => '(b)))))

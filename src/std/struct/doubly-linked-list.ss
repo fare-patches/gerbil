@@ -1,6 +1,6 @@
 ;;; -*- Gerbil -*-
 (import :std/error :std/interface :std/iter/interface :std/struct/doubly-linked)
-(export (interface-out DoublyLinked)
+(export (interface-out DoublyLinkedSequence)
         DoublyLinkedList DoublyLinkedList? new-doubly-linked-list
         DoublyLinkedNode DoublyLinkedNode? DoublyLinkedBox DoublyLinkedBox?
         unsafe-doubly-linked-insert-before!
@@ -12,10 +12,14 @@
         unsafe-doubly-linked-next unsafe-doubly-linked-previous
         unsafe-doubly-linked-value unsafe-doubly-linked-unlink!)
 
-(defstruct (DoublyLinkedBox DoublyLinkedNode) ((value : :t)))
-(defstruct (DoublyLinkedList DoublyLinkedNode) ())
+(defstruct (DoublyLinkedBox DoublyLinkedNode) ((value : :t)) constructor: :init!)
+(defmethod {:init! DoublyLinkedBox}
+  (lambda (self value) (struct-instance-init! self self self value)))
+(defstruct (DoublyLinkedList DoublyLinkedNode) () constructor: :init!)
+(defmethod {:init! DoublyLinkedList}
+  (lambda (self) (struct-instance-init! self self self)))
 
-(interface DoublyLinked
+(interface DoublyLinkedSequence
   (head)
   (to-list) => :list
   (first)
@@ -25,38 +29,32 @@
   (value (node : DoublyLinkedNode))
   (unlink! (node : DoublyLinkedNode)) => :void)
 
-(def doubly-linked->list DoublyLinked-to-list)
+(def doubly-linked->list DoublyLinkedSequence-to-list)
 
-(def (new-doubly-linked-list)
-  => DoublyLinkedList
-  (let (xs (make-DoublyLinkedList #f #f))
-    (using (xs :- DoublyLinkedList)
-      (set! xs.prev xs)
-      (set! xs.next xs))
-    xs))
+(def (new-doubly-linked-list) => DoublyLinkedList (make-DoublyLinkedList))
 
 ;; Indexed subclasses must keep their own index synchronized.
 (def (check-list xs)
   (unless (eq? (class-of xs) DoublyLinkedList::t)
-    (raise-contract-violation DoublyLinked "Expected a plain doubly linked list")))
+    (raise-contract-violation DoublyLinkedSequence "Expected a plain doubly linked list")))
 
 ;; Membership follows the current ring, even after unchecked range transfers.
 (def (check-member head node)
   (unless (eq? head node)
     (let loop ((cur (DoublyLinkedNode-next head)))
       (cond ((eq? cur head)
-             (raise-contract-violation DoublyLinked "Node does not belong to this list"))
+             (raise-contract-violation DoublyLinkedSequence "Node does not belong to this list"))
             ((eq? cur node) (void))
             (else (loop (DoublyLinkedNode-next cur)))))))
 
 (def (check-element head node)
   (when (eq? head node)
-    (raise-contract-violation DoublyLinked "Expected a data node, got the list head"))
+    (raise-contract-violation DoublyLinkedSequence "Expected a data node, got the list head"))
   (check-member head node))
 
 (def (insert-before! pos value)
   => DoublyLinkedBox
-  (let (n (make-DoublyLinkedBox #f #f value))
+  (let (n (make-DoublyLinkedBox value))
     (unsafe-doubly-linked-insert-before! pos n)
     n))
 
@@ -129,9 +127,9 @@
     (doubly-linked-transfer! dst src start end)
     dst))
 
-(implement DoublyLinked DoublyLinkedList
+(implement DoublyLinkedSequence DoublyLinkedList
   (head (lambda (xs) xs))
-  (to-list (lambda (xs) (doubly-linked-nodes->list xs DoublyLinkedBox-value)))
+  (to-list (lambda (xs) (doubly-linked-nodes->list xs.next DoublyLinkedBox-value xs)))
   (first (lambda ((xs : DoublyLinkedList)) (DoublyLinkedNode-next xs)))
   (last (lambda ((xs : DoublyLinkedList)) (DoublyLinkedNode-prev xs)))
   (next (lambda ((xs : DoublyLinkedList) n) (check-member xs n) (DoublyLinkedNode-next n)))
